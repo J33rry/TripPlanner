@@ -16,19 +16,24 @@ import AccountMenu from "./AccountMenu";
 import MembersMenu from "./MembersMenu";
 import ShareMenu from "./ShareMenu";
 import ThemeToggle from "./ThemeToggle";
+import VoicePanel, { VoiceButton } from "./VoicePanel";
 import { BookmarkIcon, CheckIcon, EyeIcon, PlusIcon } from "./icons";
 import { useAuth } from "@/hooks/useAuth";
 import { routesFor, useDayRoutes } from "@/hooks/useDayRoutes";
 import { useGenerateTrip } from "@/hooks/useGenerateTrip";
 import { usePlaceImages } from "@/hooks/usePlaceImages";
 import { useTripCollab } from "@/hooks/useTripCollab";
-import { useTripState } from "@/hooks/useTripState";
+import { prepareTrip, useTripState } from "@/hooks/useTripState";
+import { useTheme } from "@/hooks/useTheme";
 import { useTripSync } from "@/hooks/useTripSync";
+import { useVoiceActions } from "@/hooks/useVoiceActions";
+import { useVoiceAgent } from "@/hooks/useVoiceAgent";
 import { listExpenses } from "@/lib/expenseStore";
 import { formatMoney, netBalances } from "@/lib/splits";
 import { DESTINATIONS, FLIGHT_ROUTES } from "@/lib/destinations";
 import { distanceKm, getTripCenter, getTripStops } from "@/lib/geo";
 import { dayCount, destinationLabel, placeTitle } from "@/lib/tripDisplay";
+import { keepProgress } from "@/lib/tripProgress";
 import {
   deleteTrip,
   importLegacyTrips,
@@ -126,10 +131,20 @@ function tripRoutes(markers) {
   return routes;
 }
 
+/** What's been spent on the trip, in words for the voice agent. */
+function spendingSummary(expenses, userId, currency) {
+  const total = expenses.filter((item) => item.kind === "expense").reduce((sum, item) => sum + item.amount, 0);
+  const mine = netBalances(expenses)[userId] || 0;
+  return {
+    total: formatMoney(total, currency),
+    user: mine > 0 ? `is owed ${formatMoney(mine, currency)}` : mine < 0 ? `owes ${formatMoney(-mine, currency)}` : "is settled up",
+  };
+}
+
 const RoamContext = createContext(null);
 export const useRoam = () => useContext(RoamContext);
 
-export default function RoamShell({ children }) {
+export default function RoamShell({ voiceEnabled = false, children }) {
   const pathname = usePathname();
   const router = useRouter();
   const routeTripId = pathname.match(TRIP_ROUTE)?.[1] ?? null;
@@ -175,6 +190,9 @@ export default function RoamShell({ children }) {
   const panelRef = useRef(null);
   const saveTimer = useRef(null);
   const [panelTab, setPanelTab] = useState("itinerary");
+  // An expense the voice agent filled in, waiting in the form for the user to save.
+  const [expenseDraft, setExpenseDraft] = useState(null);
+  const { theme, toggleTheme } = useTheme();
 
   const rememberSaved = (entry) => setSavedTrips((list) => [entry, ...list.filter((item) => item.id !== entry.id)]);
 
@@ -250,10 +268,13 @@ export default function RoamShell({ children }) {
       if (viewRef.current === "trip" && tripRef.current) {
         // A name the user picked outlives the AI's new one.
         const { tripId, tripTitle, titleEdited } = tripRef.current;
-        setTrip({ ...data, tripId, ...(titleEdited && { tripTitle, titleEdited }) });
-      } else {
-        openTrip(data);
+        const next = prepareTrip({ ...keepProgress(tripRef.current, data), tripId, ...(titleEdited && { tripTitle, titleEdited }) });
+        setTrip(next);
+        return next;
       }
+      const opened = prepareTrip(data);
+      openTrip(opened);
+      return opened;
     }, [setTrip, openTrip])
   );
 
@@ -305,7 +326,7 @@ export default function RoamShell({ children }) {
     if (!cleanInput || loading) return;
     lastRequestRef.current = { userInput: cleanInput };
     setPrompt(cleanInput);
-    generate(lastRequestRef.current);
+    return generate(lastRequestRef.current);
   };
 
   const handleRefine = (refinement) => {
@@ -322,7 +343,7 @@ export default function RoamShell({ children }) {
       })),
     };
     lastRequestRef.current = { existingTrip: cleanTrip, refinement };
-    generate(lastRequestRef.current);
+    return generate(lastRequestRef.current);
   };
 
   const retryLastRequest = () => {
@@ -468,6 +489,7 @@ export default function RoamShell({ children }) {
     setOpenSavedId(null);
     if (openShareId != null) setClosedShareId(openShareId);
     setOpenShareId(null);
+    setExpenseDraft(null);
     setPrompt("");
     setView("globe");
   };
@@ -566,6 +588,98 @@ export default function RoamShell({ children }) {
     }
   };
 
+  /** Leaves the open trip, if any, for `path`. */
+  const goTo = (path) => {
+    // A saved or shared trip closes itself once its address is gone.
+    if (view !== "globe" && !routeTripId && !routeShareId) closeTrip();
+    if (pathname !== path) router.push(path);
+  };
+
+  // A trip asked for by voice from another page is planned once home is showing.
+  const queuedPlanRef = useRef(null);
+  const planTrip = (request) => {
+    if (pathname === "/" && view === "globe") return generateFromPrompt(request);
+    queuedPlanRef.current?.resolve({ success: false, error: "It was replaced by a newer request." });
+    return new Promise((resolve) => {
+      queuedPlanRef.current = { request, resolve };
+      goTo("/");
+    });
+  };
+  useEffect(() => {
+    const queued = queuedPlanRef.current;
+    if (!queued || pathname !== "/" || view !== "globe" || openSavedId != null) return;
+    queuedPlanRef.current = null;
+    queued.resolve(generateFromPrompt(queued.request) ?? { success: false, error: "The planner is busy. Try again in a moment." });
+  });
+
+  const voiceActions = useVoiceActions({
+    screen,
+    trip: view === "globe" ? null : trip,
+    viewOnly,
+    loading,
+    panel: panelTab,
+    hasExpenses: syncing,
+    currency: syncing ? collab.currency : undefined,
+    spending: syncing && collab.expenses?.length ? spendingSummary(collab.expenses, userId, collab.currency) : null,
+    saveState: syncing ? "saves automatically" : "not saved",
+    saved: savedTrips.map((saved) => ({ ...saved, owned: ownsTrip(saved, userId) })),
+    signedIn: auth.status === "user",
+    replaceTrip: (next) => {
+      if (activeDayId && !next.stops.some((stop) => stop.id === activeDayId)) setActiveDayId(null);
+      setTrip(next);
+    },
+    planTrip,
+    refineTrip: handleRefine,
+    goTo,
+    showPanel: (tab) => {
+      setPanelTab(tab);
+      if (tab === "expenses") collab.reloadMembers();
+    },
+    showDay: (dayId) => {
+      setPanelTab("itinerary");
+      setSelectedStopId(null);
+      setActiveDayId(dayId);
+    },
+    showActivity: (activityId) => {
+      setPanelTab("itinerary");
+      selectStop(activityId);
+    },
+    openSaved: (saved) => {
+      flushSync();
+      router.push(tripHref(saved));
+    },
+    deleteTrip: (saved) => {
+      if (saved.id === openSavedId) {
+        dropTrip(saved.id); // closes it without saving it again
+        router.push("/trips");
+      }
+      deleteSaved(saved.id);
+    },
+    saveTrip: async () => {
+      try {
+        return (await persistTrip()) ? "saved" : "login";
+      } catch (saveError) {
+        console.error("Couldn’t save trip", saveError);
+        return "failed";
+      }
+    },
+    draftExpense: (draft) => {
+      setPanelTab("expenses");
+      collab.reloadMembers();
+      setExpenseDraft((current) => ({ ...draft, id: (current?.id || 0) + 1 }));
+    },
+    setTheme: (next) => {
+      if (next !== theme) toggleTheme();
+    },
+  });
+  const { answer: answerVoice } = voiceActions;
+  const voice = useVoiceAgent({
+    enabled: voiceEnabled,
+    runTool: voiceActions.run,
+    getContext: voiceActions.getContext,
+    onEnded: useCallback(() => answerVoice(false), [answerVoice]),
+  });
+
   const globeMode = view === "arriving" ? "arriving" : loading && view === "globe" ? "thinking" : "idle";
   const showMap = view !== "globe" && trip;
 
@@ -592,6 +706,7 @@ export default function RoamShell({ children }) {
     focusSavedTrip: (savedId) => setGlobeFocusId(savedId == null ? null : markerIdBySaved[savedId]),
     showSharedTrip: setSharedTrip,
     refreshTrips,
+    voice,
   };
 
   const navLink = (href, label) => (
@@ -686,11 +801,14 @@ export default function RoamShell({ children }) {
               </button>
             </div>
           )}
+          <VoiceButton voice={voice} className="icon-button header-voice" />
           <ThemeToggle />
           {!isAuthScreen(screen) && auth.status !== "loading" && (
             <AccountMenu user={auth.user} onLogout={logout} onNavigate={() => { if (view !== "globe") closeTrip(); }} />
           )}
         </header>
+
+        <VoicePanel voice={voice} confirm={voiceActions.confirm} onAnswer={voiceActions.answer} undoNote={voiceActions.undoNote} onUndo={voiceActions.undo} />
 
         <main className="roam-stage">
           {showMap && (
@@ -788,6 +906,8 @@ export default function RoamShell({ children }) {
                       canChangeCurrency={isOwner}
                       onChangeCurrency={collab.handleChangeCurrency}
                       budget={trip.totalBudgetEstimate}
+                      draft={expenseDraft}
+                      onDraftClosed={() => setExpenseDraft(null)}
                       onSave={collab.handleSaveExpense}
                       onDelete={collab.handleDeleteExpense}
                     />
@@ -826,7 +946,9 @@ export default function RoamShell({ children }) {
                 {viewOnly ? (
                   <p className="view-only-note"><EyeIcon /> Shared with you — view only</p>
                 ) : showExpenses ? null : (
-                  <RefineInput onRefine={handleRefine} loading={loading} error={error} />
+                  <RefineInput onRefine={handleRefine} loading={loading} error={error}>
+                    <VoiceButton voice={voice} />
+                  </RefineInput>
                 )}
                 <p className="panel-disclaimer">
                   {showExpenses ? "Everyone on the trip can add, edit and delete expenses." : "AI suggestions — check places, hours and prices before you go."}

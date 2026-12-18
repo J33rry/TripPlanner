@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Roam</title>
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Roam</h1>
+      <button type="button" class="quiet" id="how">What Roam can do</button>
+    </header>
+
+    <main>
+      <section class="status">
+        <button type="button" class="orb is-off" id="orb" aria-label="Talk to Roam">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg>
+        </button>
+        <div>
+          <p id="status" role="status">Tap the mic to talk</p>
+          <p id="activity" class="small"></p>
+        </div>
+        <button type="button" class="outline" id="stop" hidden>Stop</button>
+      </section>
+
+      <p id="error" class="error" role="alert" hidden></p>
+      <div id="mic-help" class="notice" hidden>
+        <p>Roam can’t hear you yet. Allow the microphone once, or type below.</p>
+        <button type="button" class="outline" id="mic-allow">Allow microphone</button>
+      </div>
+
+      <ol id="lines" aria-label="Conversation"></ol>
+      <section id="examples" aria-label="Things to ask">
+        <p class="small">Try asking</p>
+        <button type="button">Find flights from Delhi to Goa on 23 January</button>
+        <button type="button">Show me AC sleeper buses from Delhi to Jaipur tomorrow</button>
+        <button type="button">Which trains go from Delhi to Muzaffarpur next Friday?</button>
+      </section>
+    </main>
+
+    <footer>
+      <form id="type">
+        <label class="sr-only" for="text">Type to Roam</label>
+        <input id="text" maxlength="500" autocomplete="off" placeholder="Or type here" />
+        <button type="submit" aria-label="Send">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4z" /></svg>
+        </button>
+      </form>
+    </footer>
+
+    <dialog id="use" aria-labelledby="use-title">
+      <form method="dialog" id="use-form">
+        <h2 id="use-title">How Roam uses these sites</h2>
+        <p>Ask out loud, and Roam searches travel sites in tabs you can watch, then tells you what it found.</p>
+
+        <h3>What it does</h3>
+        <ul>
+          <li>Opens tabs in a purple “Roam” group and works only in those. Your other tabs stay private.</li>
+          <li>Searches, filters, scrolls and reads results aloud.</li>
+          <li>Stops when you press Stop or Escape, and waits while you click or type in a Roam tab.</li>
+        </ul>
+
+        <h3>What it won’t do</h3>
+        <ul>
+          <li>Book, pay, sign in, or fill in personal details. Those are yours to do.</li>
+        </ul>
+
+        <h3>Sites it may use</h3>
+        <div id="sites"></div>
+
+        <h3>Before you agree</h3>
+        <ul>
+          <li>Your voice, and the text of pages Roam reads, go to Google Gemini. Google may use them to improve its products.</li>
+          <li>Prices and times can be wrong or change. Check the page before you book.</li>
+          <li>Roam isn’t connected with ixigo, MakeMyTrip or redBus. A site may block it or limit your access, so using it there is your choice.</li>
+        </ul>
+        <button type="submit" class="primary" id="agree" value="agree">Agree and continue</button>
+      </form>
+    </dialog>
+    <script type="module" src="panel.js"></script>
+  </body>
+</html>

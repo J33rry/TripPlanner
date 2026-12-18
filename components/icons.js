@@ -152,3 +152,5 @@ export const MODE_ICONS = {
   ferry: FerryIcon,
   flight: PlaneIcon,
 };
+export const MicIcon = () => <svg {...base}><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg>;
+export const UndoIcon = () => <svg {...base} width={15} height={15}><path d="M8 5 4 9l4 4" /><path d="M4 9h10a5 5 0 0 1 0 10h-3" /></svg>;

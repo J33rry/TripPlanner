@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { SendIcon, SparkleIcon } from "./icons";
 
-export default function RefineInput({ onRefine, loading, error, placeholder = "Make day 2 more relaxed…" }) {
+export default function RefineInput({ onRefine, loading, error, placeholder = "Make day 2 more relaxed…", children }) {
   const [value, setValue] = useState("");
   const [wasLoading, setWasLoading] = useState(loading);
   if (loading !== wasLoading) {
@@ -29,6 +29,7 @@ export default function RefineInput({ onRefine, loading, error, placeholder = "M
         placeholder={loading ? "Reworking your plan…" : placeholder}
         disabled={loading}
       />
+      {children}
       <button type="submit" className="refine-send" disabled={!value.trim() || loading} aria-label="Update plan">
         {loading ? <span className="spinner" aria-hidden="true" /> : <SendIcon />}
       </button>

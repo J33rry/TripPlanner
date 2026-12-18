@@ -22,16 +22,16 @@ function newTripId() {
   return `trip-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+/** The AI lists packing items as plain text; the app ticks them off. */
+const withChecks = (list) => (list || []).map((item) => (typeof item === "string" ? { text: item, checked: false } : item));
+
+/** A trip as the app keeps it: with its own id and tickable packing items. */
+export const prepareTrip = (data) => ({ ...data, tripId: data.tripId || newTripId(), packingList: withChecks(data.packingList) });
+
 function tripReducer(state, action) {
   switch (action.type) {
     case ACTIONS.SET_TRIP:
-      return {
-        ...action.payload,
-        tripId: action.payload.tripId || newTripId(),
-        packingList: (action.payload.packingList || []).map((item) =>
-          typeof item === "string" ? { text: item, checked: false } : item
-        ),
-      };
+      return prepareTrip(action.payload);
 
     // Marked so refining the trip with AI keeps the name the user chose.
     case ACTIONS.RENAME_TRIP:

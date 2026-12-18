@@ -6,6 +6,7 @@ const ROUTES = [
   ["generate", "/api/generate", "Plan & refine trips"],
   ["directions", "/api/directions", "Map routes"],
   ["maps_load", "/api/maps/load", "Trip map load check"],
+  ["voice_token", "/api/voice/token", "Start voice chats"],
   ["trips_join", "/api/trips/join", "Join from invite link"],
   ["trips_members", "/api/trips/members", "List trip members"],
 ];
@@ -15,6 +16,7 @@ const CACHES = [
 ];
 const SERVICES = [
   ["groq", "Groq", "guardrail, place extraction, generation"],
+  ["gemini", "Gemini", "voice chat tokens"],
   ["google_places", "Google Places", "text & nearby search"],
   ["google_routes", "Google Routes", "street routing"],
   ["osm", "OpenStreetMap", "fallback routing"],

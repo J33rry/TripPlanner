@@ -26,7 +26,7 @@ export default function RootLayout({ children }) {
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body>
-        <RoamShell>{children}</RoamShell>
+        <RoamShell voiceEnabled={Boolean(process.env.GEMINI_API_KEY)}>{children}</RoamShell>
       </body>
     </html>
   );

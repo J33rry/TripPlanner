@@ -684,6 +684,51 @@ button.account-avatar:hover, .account-login:hover .account-avatar { background: 
 [data-theme="dark"] .map-pin-label { color: #ecebf0; text-shadow: 0 0 2px #000, 0 0 4px #000, 0 0 6px #000, 0 0 8px rgba(0, 0, 0, 0.8); }
 
 /* ── Responsive ──────────────────────────────────────────────────────────── */
+/* ── Voice agent ─────────────────────────────────────────────────────────── */
+.voice-button { position: relative; flex: none; width: 40px; height: 40px; border-radius: 50%; }
+.voice-button svg { width: 20px; height: 20px; }
+.voice-button.is-active { background: var(--accent-soft); color: var(--accent-ink); }
+/* The microphone is on, waiting for "Hey Roam". */
+.voice-button.is-waiting::after { content: ""; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border: 2px solid var(--surface); border-radius: 50%; background: var(--rose); box-sizing: content-box; }
+.header-voice { margin-left: auto; }
+.header-nav ~ .header-voice { margin-left: 0; }
+.header-voice + .theme-toggle { margin-left: -14px; }
+.voice-panel { position: fixed; top: calc(var(--header-h) + 14px); right: 40px; z-index: 25; width: 340px; max-height: calc(100dvh - var(--header-h) - 28px); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 14px 18px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow-lg); animation: card-in 0.2s ease both; }
+.phase-trip .voice-panel { right: calc(max(min(44%, 700px), 440px) + 20px); }
+.voice-panel p { margin: 0; }
+.voice-head { display: flex; align-items: center; justify-content: space-between; margin-right: -6px; }
+.voice-head h2 { margin: 0; font-size: 18px; font-weight: 500; }
+.voice-note { color: var(--ink-2); font-size: 14.5px; line-height: 1.5; }
+.voice-note.is-small { color: var(--muted); font-size: 12.5px; }
+.voice-examples { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 14.5px; }
+.voice-status { display: flex; align-items: center; gap: 16px; color: var(--ink-2); font-size: 15px; }
+.voice-orb { --level: 0; display: grid; place-items: center; flex: none; width: 56px; height: 56px; border: 0; border-radius: 50%; background: var(--accent); color: #fff; transition: box-shadow 0.1s linear, background 0.2s; }
+.voice-orb svg { width: 24px; height: 24px; }
+.voice-orb.is-listening { box-shadow: 0 0 0 calc(2px + var(--level) * 9px) var(--accent-glow); }
+.voice-orb.is-speaking { animation: composer-glow 1.4s ease-in-out infinite; }
+.voice-orb.is-connecting, .voice-orb.is-slow, .voice-orb.is-working { animation: voice-wait 1.4s ease-in-out infinite; }
+.voice-orb.is-off { background: var(--chip); color: var(--ink-2); }
+.voice-line { font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
+.voice-line.is-you, .voice-line.is-hint { color: var(--muted); font-size: 14.5px; }
+.voice-error { padding: 10px 14px; border: 1px solid var(--error-line); border-radius: 12px; background: var(--error-bg); font-size: 14px; }
+.voice-confirm { padding: 14px; border: 1px solid var(--line-strong); border-radius: 14px; font-size: 14.5px; }
+.voice-confirm strong { font-weight: 500; overflow-wrap: anywhere; }
+.voice-confirm p { margin: 4px 0 12px; color: var(--ink-2); font-size: 13.5px; }
+.voice-confirm > div { display: flex; justify-content: flex-end; gap: 8px; }
+.voice-danger, .voice-danger:hover:not(:disabled) { background: #b4474f; color: #fff; }
+.voice-undo { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 14px; background: var(--chip); font-size: 13.5px; }
+.voice-undo span { min-width: 0; overflow-wrap: anywhere; }
+.voice-undo .ghost-pill { display: inline-flex; flex: none; align-items: center; gap: 6px; }
+.voice-type { display: flex; align-items: center; height: 42px; padding: 0 4px 0 14px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--field); }
+.voice-type:focus-within { border-color: var(--accent-line); }
+.voice-type input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font-size: 14.5px; }
+.voice-type input::placeholder { color: var(--placeholder); }
+.voice-type .icon-button:disabled { opacity: 0.35; }
+.voice-wake { display: flex; align-items: flex-start; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13.5px; cursor: pointer; }
+.voice-wake input { margin: 2px 0 0; accent-color: var(--accent); }
+.voice-wake small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+@keyframes voice-wait { 50% { opacity: 0.55; } }
+
 @media (max-width: 1180px) {
   .recent-card { width: 310px; }
   .composer-wrap { left: 380px; }
@@ -748,6 +793,8 @@ button.account-avatar:hover, .account-login:hover .account-avatar { background: 
   .map-credit { font-size: 9.5px; }
   .panel-disclaimer { margin-top: 6px; font-size: 10px; }
   .map-notice { top: auto; bottom: calc(52% + 14px); left: 14px; right: 14px; }
+  .voice-panel, .phase-trip .voice-panel { top: calc(var(--header-h) + 8px); right: 12px; left: 12px; width: auto; max-width: 440px; margin-left: auto; }
+  .voice-type input { font-size: 16px; } /* smaller text makes iOS zoom in */
 }
 
 @media (max-width: 759px) {
@@ -755,6 +802,9 @@ button.account-avatar:hover, .account-login:hover .account-avatar { background: 
   .header-nav { display: none; }
   .header-actions, .header-nav ~ .theme-toggle { margin-left: auto; }
   .header-actions ~ .theme-toggle { margin-left: 0; }
+  .header-nav ~ .header-voice { margin-left: auto; }
+  .header-actions ~ .header-voice { margin-left: 0; }
+  .header-voice + .theme-toggle { margin-left: -8px; }
   .roam-stage:has(.home-ui) { overflow-y: auto; }
   .home-ui { position: relative; inset: auto; min-height: 100%; display: flex; flex-direction: column; gap: 14px; padding: calc(min(72vw, 48svh - 30px) + 118px) 16px 18px; }
   .recent-card { position: static; width: auto; padding: 14px 14px 4px; }
@@ -781,6 +831,11 @@ button.account-avatar:hover, .account-login:hover .account-avatar { background: 
   .header-nav { gap: 14px; }
   /* "Home" already closes the trip and returns to the prompt. */
   .header-actions .header-new-trip { display: none; }
+  /* Not enough room for both: the mic is already in the bar below the itinerary, and
+     on the tab without that bar it takes the theme button's place. */
+  .phase-trip:has(.refine-bar) .header-voice { display: none; }
+  .phase-trip:has(.refine-bar) .theme-toggle { margin-left: 0; }
+  .phase-trip:has(.header-voice):not(:has(.refine-bar)) .theme-toggle { display: none; }
   .account-login span:last-child { display: none; }
   .auth-card h1 { font-size: 30px; }
   .auth-sub { font-size: 16px; margin-bottom: 20px; }

@@ -14,9 +14,10 @@ const dateLabel = (iso) =>
 /**
  * The trip's Expenses tab: what everyone spent, who owes whom, and the fewest
  * payments that settle it. `people` is the trip's members ({ userId, name });
- * `expenses` is null while loading.
+ * `expenses` is null while loading. `draft` opens the form filled in for a new
+ * expense, until `onDraftClosed()`.
  */
-export default function ExpensesPanel({ expenses, error, onRetry, people, me, currency, canChangeCurrency, onChangeCurrency, budget, onSave, onDelete }) {
+export default function ExpensesPanel({ expenses, error, onRetry, people, me, currency, canChangeCurrency, onChangeCurrency, budget, draft, onDraftClosed, onSave, onDelete }) {
   const [editing, setEditing] = useState(null); // "new" or an expense
   const [settling, setSettling] = useState(null); // { payment } or { existing }
   const [currencyBusy, setCurrencyBusy] = useState(false);
@@ -197,15 +198,17 @@ export default function ExpensesPanel({ expenses, error, onRetry, people, me, cu
         ))
       )}
 
-      {editing && (
+      {(editing || draft) && (
         <ExpenseForm
-          expense={editing === "new" ? null : editing}
+          key={draft ? `draft-${draft.id}` : "form"}
+          expense={draft || editing === "new" ? null : editing}
+          draft={draft}
           people={people}
           me={me}
           currency={currency}
           onSave={onSave}
           onDelete={onDelete}
-          onClose={() => setEditing(null)}
+          onClose={() => { setEditing(null); if (draft) onDraftClosed(); }}
         />
       )}
       {settling && (

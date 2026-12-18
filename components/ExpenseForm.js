@@ -23,20 +23,21 @@ function initialValues(expense, people, currency) {
 /**
  * Add or edit a shared expense: who paid, and how it's split between the
  * people on the trip. Shows each person's share as you type and won't save
- * until the split adds up.
+ * until the split adds up. `draft` starts a new one filled in
+ * ({ description, amount, category }, with the amount in whole currency units).
  */
-export default function ExpenseForm({ expense, people: members, me, currency, onSave, onDelete, onClose }) {
+export default function ExpenseForm({ expense, draft, people: members, me, currency, onSave, onDelete, onClose }) {
   // People who've left the trip still show on expenses they were part of.
   const people = [...members];
   for (const split of expense?.splits || []) {
     if (!people.some((person) => person.userId === split.userId)) people.push({ userId: split.userId, name: split.name || "Former member" });
   }
 
-  const [description, setDescription] = useState(expense?.description || "");
-  const [amountText, setAmountText] = useState(expense ? String(fromMinor(expense.amount, currency)) : "");
+  const [description, setDescription] = useState(expense?.description || draft?.description || "");
+  const [amountText, setAmountText] = useState(expense ? String(fromMinor(expense.amount, currency)) : String(draft?.amount ?? ""));
   const [spentAt, setSpentAt] = useState(expense?.spentAt?.slice(0, 10) || today());
   const [paidBy, setPaidBy] = useState(expense?.paidBy || me);
-  const [category, setCategory] = useState(expense?.category || "food");
+  const [category, setCategory] = useState(expense?.category || draft?.category || "food");
   const [splitType, setSplitType] = useState(expense?.splitType || "equal");
   const [included, setIncluded] = useState(
     () => new Set(expense?.splitType === "equal" ? expense.splits.map((split) => split.userId) : members.map((person) => person.userId))

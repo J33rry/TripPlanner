@@ -2,6 +2,12 @@
 
 import { useState, useRef, useCallback } from "react";
 
+const CANCELLED = { success: false, error: "It was cancelled." };
+
+/**
+ * `generate()` resolves to `{ success: true, trip }` (what `onSuccess` returned
+ * for the new plan) or `{ success: false, error }`, for callers that wait.
+ */
 export function useGenerateTrip(onSuccess) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -31,13 +37,13 @@ export function useGenerateTrip(onSuccess) {
         });
 
         if (currentRequestId !== requestIdRef.current) {
-          return;
+          return CANCELLED;
         }
 
         const data = await response.json();
 
         if (currentRequestId !== requestIdRef.current) {
-          return;
+          return CANCELLED;
         }
 
         if (!response.ok || !data.success) {
@@ -49,27 +55,27 @@ export function useGenerateTrip(onSuccess) {
             retryable: data.retryable !== false,
           });
           setLoading(false);
-          return;
+          return { success: false, error: data.error || "Something went wrong" };
         }
 
-        onSuccess(data.data);
+        const trip = onSuccess(data.data);
         setLoading(false);
+        return { success: true, trip };
       } catch (err) {
         if (err.name === "AbortError") {
-          return;
+          return CANCELLED;
         }
 
         if (currentRequestId !== requestIdRef.current) {
-          return;
+          return CANCELLED;
         }
 
-        setError({
-          message: navigator.onLine
-            ? "Failed to connect to the server. Please try again."
-            : "You appear to be offline. Please check your connection.",
-          retryable: true,
-        });
+        const message = navigator.onLine
+          ? "Failed to connect to the server. Please try again."
+          : "You appear to be offline. Please check your connection.";
+        setError({ message, retryable: true });
         setLoading(false);
+        return { success: false, error: message };
       }
     },
     [onSuccess]

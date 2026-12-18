@@ -37,6 +37,7 @@ export default function ItineraryView({
   onReorderActivities,
   onReorderDays,
   onTogglePackingItem,
+  children,
 }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -65,6 +66,7 @@ export default function ItineraryView({
   return (
     <ErrorBoundary>
       <div className={`itinerary ${readOnly ? "is-readonly" : ""}`}>
+        {children}
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext items={trip.stops.map((s) => s.id)} strategy={verticalListSortingStrategy}>
             {trip.stops.map((stop) => (

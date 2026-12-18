@@ -30,6 +30,29 @@
         <button type="button" class="outline" id="mic-allow">Allow microphone</button>
       </div>
 
+      <section id="arrived" class="notice" role="alert" hidden>
+        <p>Roam sent a new search: <strong id="arrived-title"></strong></p>
+        <div class="row">
+          <button type="button" class="primary small-button" id="arrived-start">Start new search</button>
+          <button type="button" class="outline" id="arrived-skip">Keep this one</button>
+        </div>
+      </section>
+
+      <section id="job" aria-labelledby="job-title" hidden>
+        <header>
+          <h2 id="job-title"></h2>
+          <button type="button" class="quiet" id="job-clear">Clear</button>
+        </header>
+        <ol id="job-steps"></ol>
+        <ul id="job-options"></ul>
+        <p id="job-total" class="small"></p>
+        <p id="job-note" class="small" role="status"></p>
+        <div class="row" id="job-resume">
+          <button type="button" class="primary small-button" id="job-continue">Continue</button>
+          <button type="button" class="outline" id="job-restart">Start again</button>
+        </div>
+      </section>
+
       <ol id="lines" aria-label="Conversation"></ol>
       <section id="examples" aria-label="Things to ask">
         <p class="small">Try asking</p>
@@ -58,6 +81,7 @@
         <ul>
           <li>Opens tabs in a purple “Roam” group and works only in those. Your other tabs stay private.</li>
           <li>Searches, filters, scrolls and reads results aloud.</li>
+          <li>Takes searches you send from Roam, and saves the results you choose to your trip. Everyone on a shared trip can see them.</li>
           <li>Stops when you press Stop or Escape, and waits while you click or type in a Roam tab.</li>
         </ul>
 
@@ -73,7 +97,7 @@
         <ul>
           <li>Your voice, and the text of pages Roam reads, go to Google Gemini. Google may use them to improve its products.</li>
           <li>Prices and times can be wrong or change. Check the page before you book.</li>
-          <li>Roam isn’t connected with ixigo, MakeMyTrip or redBus. A site may block it or limit your access, so using it there is your choice.</li>
+          <li>Roam isn’t connected with ixigo, MakeMyTrip, redBus or Airbnb. A site may block it or limit your access, so using it there is your choice.</li>
         </ul>
         <button type="submit" class="primary" id="agree" value="agree">Agree and continue</button>
       </form>

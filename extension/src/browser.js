@@ -1,5 +1,5 @@
 import { VoiceError } from "../../lib/voice/schema.js";
-import { isPrivatePage, searchAddress, siteOf, SITES } from "../../lib/browse/sites.js";
+import { SITES, isPrivatePage, lowestStay, searchAddress, siteOf } from "../../lib/browse/sites.js";
 import { parseBrowseCall } from "../../lib/browse/tools.js";
 
 // Roam's hands: opens and works tabs in its own "Roam" tab group, and no
@@ -27,9 +27,14 @@ function markPressable() {
 }
 
 export class RoamBrowser {
-  /** `getSites()` returns the ids of the sites the user has left on; `onActivity(text)` says what's happening. */
-  constructor({ windowId, getSites, onActivity }) {
-    Object.assign(this, { windowId, getSites, onActivity });
+  /**
+   * `getSites()` returns the ids of the sites the user has left on;
+   * `onActivity(text)` says what's happening; `runOther(name, args)` does the
+   * actions that aren't about tabs (see jobs.js).
+   */
+  constructor({ windowId, getSites, onActivity, runOther }) {
+    Object.assign(this, { windowId, getSites, onActivity, runOther });
+    this.seen = []; // the latest readings: { tabId, text }
     this.groupKey = `group-${windowId}`;
     this.groupId = null;
     this.tabId = null;
@@ -87,6 +92,20 @@ export class RoamBrowser {
     }
   }
 
+  remember(tabId, text) {
+    this.seen = [...this.seen, { tabId, text }].slice(-12);
+  }
+
+  /** What was really read in the tab in front, to check Gemini's notes against. */
+  async evidence() {
+    const tab = await this.current();
+    this.check(tab);
+    const text = this.seen.filter(({ tabId }) => tabId === tab.id).map((reading) => reading.text).join("\n");
+    const numbers = new Set([...text.matchAll(/\d[\d,]*/g)].map(([number]) => number.replace(/,/g, "")));
+    const site = siteOf(tab.url, this.getSites());
+    return { site, url: tab.url, numbers, lowest: SITES[site].noSort ? lowestStay(text) : null };
+  }
+
   async loaded(tabId) {
     const started = Date.now();
     await sleep(250);
@@ -105,7 +124,9 @@ export class RoamBrowser {
       try {
         await this.inPage(tabId, "settle", { most: prices ? 14000 : 4000, prices });
         await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: markPressable }).catch(() => {});
-        return await this.inPage(tabId, "read", options);
+        const page = await this.inPage(tabId, "read", options);
+        this.remember(tabId, `${page.text}\n${page.cover || ""}`);
+        return page;
       } catch (error) {
         if (attempt || this.stopped || this.paused || error.message === PRIVATE) throw error;
         await sleep(700);
@@ -183,7 +204,7 @@ export class RoamBrowser {
       }
       case "scroll":
         this.onActivity("Scrolling");
-        return this.inPage((await this.current()).id, "scroll", args);
+        return this.scroll((await this.current()).id, args);
       case "point_at":
         this.onActivity("Showing you");
         return this.inPage((await this.current()).id, "point", args);
@@ -208,8 +229,15 @@ export class RoamBrowser {
         return { closed: true, tabs: await this.describe() };
       }
       default:
-        throw new VoiceError(`There is no action called ${name}.`);
+        this.onActivity(name === "save_option" ? "Saving to your trip" : "Updating the checklist");
+        return this.runOther(name, args);
     }
+  }
+
+  async scroll(tabId, args) {
+    const result = await this.inPage(tabId, "scroll", args);
+    this.remember(tabId, result.newly_shown);
+    return result;
   }
 
   /** A press can open a new tab. It joins the group, so it's Roam's to use, if it's on an allowed site. */

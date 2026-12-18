@@ -1,2 +1,26 @@
+import { readRequest } from "../../lib/browse/handoff.js";
+
 // Clicking the Roam icon opens the side panel; everything else lives there.
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.error);
+
+// The Roam site hands over a search. Chrome only lets the site named in the
+// manifest (the one this was built for) send these.
+chrome.runtime.onMessageExternal.addListener((message, sender, reply) => {
+  if (sender.origin !== process.env.ROAM_URL || !sender.tab) return;
+  if (message?.type === "hello") {
+    reply({ ok: true, version: chrome.runtime.getManifest().version });
+    return;
+  }
+  const request = message?.type === "search" && readRequest(message.request);
+  if (!request) return reply({ ok: false, reason: "bad request" });
+  // Opened before anything is awaited: Chrome only allows it right after the user did something.
+  const { windowId, id: tabId } = sender.tab;
+  Promise.all([chrome.sidePanel.open({ windowId }), chrome.storage.session.set({ [`request-${windowId}`]: { ...request, tabId, at: Date.now() } })]).then(
+    () => reply({ ok: true }),
+    async (error) => {
+      await chrome.storage.session.remove(`request-${windowId}`);
+      reply({ ok: false, reason: /gesture/i.test(error?.message) ? "needs tap" : "failed" });
+    }
+  );
+  return true;
+});

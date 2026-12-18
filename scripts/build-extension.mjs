@@ -31,5 +31,6 @@ await cp(new URL("public/voice/mic-worklet.js", root), new URL("mic-worklet.js",
 
 const manifest = JSON.parse(await readFile(new URL("manifest.json", from), "utf8"));
 manifest.host_permissions.push(`${roam.origin}/*`);
+manifest.externally_connectable = { matches: [`${roam.origin}/*`] };
 await writeFile(new URL("manifest.json", to), JSON.stringify(manifest, null, 2));
 console.log(`Built extension/build for ${roam.origin}`);

@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import DestinationGlobe from "./DestinationGlobe";
 import ErrorBanner from "./ErrorBanner";
 import ExpensesPanel from "./ExpensesPanel";
+import FindsCard from "./FindsCard";
 import IntroSplash from "./IntroSplash";
 import ItineraryView from "./ItineraryView";
 import RefineInput from "./RefineInput";
@@ -24,12 +25,14 @@ import { useGenerateTrip } from "@/hooks/useGenerateTrip";
 import { usePlaceImages } from "@/hooks/usePlaceImages";
 import { useTripCollab } from "@/hooks/useTripCollab";
 import { prepareTrip, useTripState } from "@/hooks/useTripState";
+import { useRoamExtension } from "@/hooks/useRoamExtension";
 import { useTheme } from "@/hooks/useTheme";
 import { useTripSync } from "@/hooks/useTripSync";
 import { useVoiceActions } from "@/hooks/useVoiceActions";
 import { useVoiceAgent } from "@/hooks/useVoiceAgent";
 import { listExpenses } from "@/lib/expenseStore";
 import { formatMoney, netBalances } from "@/lib/splits";
+import { buildRequest, parsePriceSearch, withFind, withoutFind } from "@/lib/browse/handoff";
 import { DESTINATIONS, FLIGHT_ROUTES } from "@/lib/destinations";
 import { distanceKm, getTripCenter, getTripStops } from "@/lib/geo";
 import { dayCount, destinationLabel, placeTitle } from "@/lib/tripDisplay";
@@ -335,6 +338,7 @@ export default function RoamShell({ voiceEnabled = false, children }) {
       ...trip,
       tripId: undefined,
       titleEdited: undefined,
+      finds: undefined,
       packingList: trip.packingList?.map((item) => (typeof item === "object" ? item.text : item)),
       stops: trip.stops.map((stop) => ({
         ...stop,
@@ -612,6 +616,38 @@ export default function RoamShell({ voiceEnabled = false, children }) {
     queued.resolve(generateFromPrompt(queued.request) ?? { success: false, error: "The planner is busy. Try again in a moment." });
   });
 
+  // Live prices come from the Chrome extension, which hands back what the user chose to keep.
+  const stopVoiceRef = useRef(null);
+  const { search: openExtension, offer, dismissOffer } = useRoamExtension({
+    onFound: (find, tripId) => {
+      const current = view === "globe" ? null : tripRef.current;
+      if (!current || (tripId && current.tripId !== tripId)) return { ok: false, error: "That trip isn’t open in Roam. Ask the user to open it there, then try again." };
+      if (viewOnly) return { ok: false, error: "That trip was shared for viewing only, so nothing can be saved to it." };
+      const next = withFind(current, find);
+      tripRef.current = next; // two results can arrive before the next render
+      setTrip(next);
+      return { ok: true, trip: current.tripTitle };
+    },
+  });
+  const searchPrices = async (request) => {
+    const result = await openExtension(request);
+    if (result === "opened") stopVoiceRef.current(); // only one of them listens at a time
+    else setPanelTab("itinerary"); // where the button or link to carry on is
+    return result;
+  };
+  const searchFor = (details) => {
+    const request = buildRequest(trip, details, { id: crypto.randomUUID(), today: new Date().toLocaleDateString("en-CA") });
+    if (request) searchPrices(request);
+  };
+  const searchKinds = (kinds) => searchFor({ kinds, request: `Find ${kinds.join(" and ")} for this trip` });
+  /** The box under a trip: live prices go to the extension, changes to the plan go to the planner. */
+  const handleAsk = (text) => {
+    const search = parsePriceSearch(text);
+    if (search) searchFor(search);
+    else handleRefine(text);
+    return Boolean(search);
+  };
+
   const voiceActions = useVoiceActions({
     screen,
     trip: view === "globe" ? null : trip,
@@ -630,6 +666,7 @@ export default function RoamShell({ voiceEnabled = false, children }) {
     },
     planTrip,
     refineTrip: handleRefine,
+    searchPrices,
     goTo,
     showPanel: (tab) => {
       setPanelTab(tab);
@@ -678,6 +715,10 @@ export default function RoamShell({ voiceEnabled = false, children }) {
     runTool: voiceActions.run,
     getContext: voiceActions.getContext,
     onEnded: useCallback(() => answerVoice(false), [answerVoice]),
+  });
+
+  useEffect(() => {
+    stopVoiceRef.current = voice.close;
   });
 
   const globeMode = view === "arriving" ? "arriving" : loading && view === "globe" ? "thinking" : "idle";
@@ -938,7 +979,17 @@ export default function RoamShell({ voiceEnabled = false, children }) {
                       onReorderActivities={reorderActivities}
                       onReorderDays={reorderDays}
                       onTogglePackingItem={togglePackingItem}
-                    />
+                    >
+                      <FindsCard
+                        trip={trip}
+                        readOnly={viewOnly}
+                        onSearch={searchKinds}
+                        onRemove={(id) => setTrip(withoutFind(trip, id))}
+                        offer={offer?.request.tripId === trip.tripId ? offer : null}
+                        onRetry={() => searchPrices(offer.request)}
+                        onDismissOffer={dismissOffer}
+                      />
+                    </ItineraryView>
                   </div>
                 )}
               </div>
@@ -946,7 +997,7 @@ export default function RoamShell({ voiceEnabled = false, children }) {
                 {viewOnly ? (
                   <p className="view-only-note"><EyeIcon /> Shared with you — view only</p>
                 ) : showExpenses ? null : (
-                  <RefineInput onRefine={handleRefine} loading={loading} error={error}>
+                  <RefineInput onRefine={handleAsk} loading={loading} error={error}>
                     <VoiceButton voice={voice} />
                   </RefineInput>
                 )}

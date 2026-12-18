@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { buildRequest } from "@/lib/browse/handoff";
 import { describeApp, describeTrip } from "@/lib/voice/context";
 import { parseCall, VoiceError } from "@/lib/voice/tools";
 import { findDay, TRIP_EDITS } from "@/lib/voice/tripEdits";
@@ -208,6 +209,19 @@ export function useVoiceActions(app) {
         const result = await current().saveTrip();
         if (result === "failed") throw new VoiceError("Couldn’t save the trip. Check the connection and try again.");
         return { done: result === "login" ? "Opened the login page. The trip is kept and saves once they log in." : "Saved. Changes save automatically from now on." };
+      }
+
+      case "search_prices": {
+        const trip = editableTrip();
+        const request = buildRequest(trip, args, { id: crypto.randomUUID(), today: today() });
+        if (!request) throw new VoiceError("Those search details don’t make sense. Kinds are flights, trains, buses or hotels, and dates are YYYY-MM-DD.");
+        const result = await current().searchPrices(request);
+        if (result === "opened") return { done: "Roam search has taken over in the side panel. Say nothing more." };
+        return {
+          done: result === "needs tap"
+            ? "Not open yet. Tell the user to tap “Open Roam search” in the trip."
+            : "Roam’s Chrome extension isn’t in this browser. Tell the user there’s a link to ixigo in the trip instead.",
+        };
       }
 
       case "draft_expense":

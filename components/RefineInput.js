@@ -14,7 +14,8 @@ export default function RefineInput({ onRefine, loading, error, placeholder = "M
   const handleSubmit = (event) => {
     event.preventDefault();
     if (!value.trim() || loading) return;
-    onRefine(value.trim());
+    // Handled elsewhere, with nothing to wait for: ready for the next one.
+    if (onRefine(value.trim())) setValue("");
   };
 
   return (

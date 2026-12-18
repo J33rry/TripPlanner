@@ -612,6 +612,21 @@ button.account-avatar:hover, .account-login:hover .account-avatar { background: 
 .activity-edit input, .activity-edit textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--field); font-size: 14px; }
 .activity-edit textarea { min-height: 64px; resize: vertical; }
 .activity-edit-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.finds-card { margin-bottom: 14px; padding: 14px 18px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.finds-card header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.finds-card h2 { margin: 0; font-size: 16px; font-weight: 500; }
+.finds-card small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
+.finds-card ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.finds-card li { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.finds-card li > div:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.finds-card li strong { font-size: 15px; font-weight: 500; }
+.finds-card li p { margin: 2px 0 4px; color: var(--ink-2); font-size: 14px; }
+.finds-card li a { color: var(--accent-ink); font-size: 14px; }
+.finds-card .find-price { flex: none; text-align: right; }
+.finds-card li .icon-button { flex: none; width: 32px; height: 32px; margin: -6px -8px 0 -4px; }
+.finds-search, .finds-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.finds-search span { margin-right: 4px; color: var(--ink-2); font-size: 14px; }
+.finds-offer p { flex-basis: 100%; margin: 0; color: var(--ink-2); font-size: 14px; }
 .extra-card { margin-bottom: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); }
 .extra-card summary { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; font-size: 16px; font-weight: 500; list-style: none; cursor: pointer; }
 .extra-card summary::-webkit-details-marker { display: none; }

@@ -49,6 +49,27 @@ main { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: 
 #lines { display: grid; gap: 12px; padding: 0; list-style: none; }
 #lines li { overflow-wrap: anywhere; font-size: 16px; }
 #lines .you { justify-self: end; max-width: 88%; padding: 8px 14px; border-radius: 16px; background: var(--chip); color: var(--ink-2); font-size: 14.5px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+.small-button { padding: 7px 16px; font-size: 14px; }
+#job { display: grid; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+#job header { align-items: flex-start; gap: 12px; padding: 0; }
+#job h2 { min-width: 0; overflow-wrap: anywhere; font-size: 15px; font-weight: 600; }
+#job-steps { display: grid; gap: 5px; padding: 0; list-style: none; color: var(--muted); font-size: 14px; }
+#job-steps li { display: flex; gap: 8px; }
+#job-steps li::before { content: "○"; width: 1em; flex: none; text-align: center; }
+#job-steps .done { color: var(--ink-2); }
+#job-steps .done::before { content: "✓"; }
+#job-steps .now { color: var(--ink); font-weight: 500; }
+#job-steps .now::before { content: "●"; color: var(--accent-ink); }
+#job-steps .failed::before { content: "✕"; }
+#job-options { display: grid; gap: 10px; padding: 12px 0 0; border-top: 1px solid var(--line); list-style: none; font-size: 14px; }
+#job-options:empty, #job-total:empty, #job-note:empty { display: none; }
+#job-options li { display: flex; align-items: center; gap: 12px; }
+#job-options div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#job-options strong { font-weight: 500; }
+#job-options small { display: block; color: var(--muted); font-size: 13px; }
+#job-options button:disabled { border-color: transparent; background: none; color: var(--muted); cursor: default; }
+
 #examples { display: grid; gap: 8px; margin-top: auto; }
 #examples button { padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); font-size: 14px; text-align: left; }
 #examples button:hover { border-color: var(--accent-ink); }

@@ -31,6 +31,8 @@ function numberOf(el) {
 }
 
 function visible(el) {
+  // A wrapper without a box of its own counts as hidden to Chrome, though what's inside it shows.
+  if (getComputedStyle(el).display === "contents") return true;
   return el.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: false });
 }
 
@@ -119,7 +121,10 @@ function readLines(root) {
     const children = [];
     for (const child of (node.shadowRoot || node).childNodes) {
       const built = build(child);
-      if (built && (built.text || built.lines)) children.push(built);
+      if (!built || !(built.text || built.lines)) continue;
+      // Screen-reader copies and animations say the same words again and again.
+      if (built.text?.length > 3 && built.text === children.at(-1)?.text) continue;
+      children.push(built);
     }
     const height = node.getBoundingClientRect().height;
     const text = children.every((child) => !child.lines) ? children.map((child) => child.text).filter(Boolean).join(" ") : "";

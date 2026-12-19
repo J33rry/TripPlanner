@@ -229,7 +229,7 @@ export class RoamBrowser {
         return { closed: true, tabs: await this.describe() };
       }
       default:
-        this.onActivity(name === "save_option" ? "Saving to your trip" : "Updating the checklist");
+        this.onActivity(name === "show_trip" ? "Showing your trip" : name === "save_option" ? "Saving to your trip" : "Updating the checklist");
         return this.runOther(name, args);
     }
   }

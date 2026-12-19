@@ -10,6 +10,21 @@ function deliver(find, tripId) {
   return detail.answer;
 }
 
+/** Brings the Roam tab to the front: the one that sent the search, else the last one used on a trip. */
+export async function showTrip({ tabId } = {}) {
+  const tabs = await chrome.tabs.query({ url: `${process.env.ROAM_URL}/*` });
+  const onTrip = (tab) => new URL(tab.url).pathname.startsWith("/trips/");
+  tabs.sort((a, b) => (b.id === tabId) - (a.id === tabId) || onTrip(b) - onTrip(a) || (b.lastAccessed || 0) - (a.lastAccessed || 0));
+  const [tab] = tabs;
+  if (!tab) {
+    await chrome.tabs.create({ url: `${process.env.ROAM_URL}/trips` });
+    return { shown: "Roam wasn't open, so its list of saved trips was opened in a new tab." };
+  }
+  await chrome.tabs.update(tab.id, { active: true });
+  await chrome.windows.update(tab.windowId, { focused: true });
+  return { shown: "The Roam tab is in front." };
+}
+
 /** Resolves to the title of the trip it was saved to. `tabId` is the Roam tab that asked, if one did. */
 export async function saveToTrip(find, { tripId, tabId }) {
   const checked = readFind(find);

@@ -18,6 +18,7 @@ To use your live site: `ROAM_URL=https://your-site npm run build:extension`. The
 
 With a trip open in Roam, press **Flights**, **Trains**, **Buses** or **Hotels**, type something like “find flights and a hotel under ₹25,000”, or ask the voice agent. The side panel opens with the trip's details and works through a checklist. Results you save appear on the trip as **Found, not booked**, and everyone on a shared trip can see them.
 
+- Chrome opens the side panel only after a click. Leave it open and the voice agent can send searches to it with no tap.
 - Only the Roam address the extension was built for can send searches.
 - Airbnb is for places to stay only and can't sort by price, so Roam reports the lowest price it saw, not the lowest on the site.
 - Progress is kept until Chrome closes: **Continue** carries on, **Start again** repeats the search.

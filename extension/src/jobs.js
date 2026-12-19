@@ -2,7 +2,7 @@ import { VoiceError } from "../../lib/voice/schema.js";
 import { KINDS } from "../../lib/browse/sites.js";
 import { shareableAddress } from "../../lib/browse/handoff.js";
 import { createJob, failSearch, guide, missingDetails, optionBy, recordOptions, searchesOf, siteName, toFind, updateJob } from "../../lib/browse/job.js";
-import { saveToTrip } from "./roam.js";
+import { saveToTrip, showTrip } from "./roam.js";
 
 /**
  * The search being worked on in this window, with its checklist. It's kept
@@ -83,6 +83,8 @@ export class JobBook {
       case "search_failed":
         await this.keep(failSearch(this.open(), args, this.getSites()));
         return this.guide();
+      case "show_trip":
+        return showTrip(this.job || {});
       case "save_option":
         return this.save(args.option);
       default:

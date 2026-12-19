@@ -17,7 +17,6 @@ import AccountMenu from "./AccountMenu";
 import MembersMenu from "./MembersMenu";
 import ShareMenu from "./ShareMenu";
 import ThemeToggle from "./ThemeToggle";
-import VoicePanel, { VoiceButton } from "./VoicePanel";
 import { BookmarkIcon, CheckIcon, EyeIcon, PlusIcon } from "./icons";
 import { useAuth } from "@/hooks/useAuth";
 import { routesFor, useDayRoutes } from "@/hooks/useDayRoutes";
@@ -28,8 +27,7 @@ import { prepareTrip, useTripState } from "@/hooks/useTripState";
 import { useRoamExtension } from "@/hooks/useRoamExtension";
 import { useTheme } from "@/hooks/useTheme";
 import { useTripSync } from "@/hooks/useTripSync";
-import { useVoiceActions } from "@/hooks/useVoiceActions";
-import { useVoiceAgent } from "@/hooks/useVoiceAgent";
+import { useRoamBridge } from "@/hooks/useRoamBridge";
 import { listExpenses } from "@/lib/expenseStore";
 import { formatMoney, netBalances } from "@/lib/splits";
 import { buildRequest, parsePriceSearch, withFind, withoutFind } from "@/lib/browse/handoff";
@@ -134,7 +132,7 @@ function tripRoutes(markers) {
   return routes;
 }
 
-/** What's been spent on the trip, in words for the voice agent. */
+/** What's been spent on the trip, in words for the assistant. */
 function spendingSummary(expenses, userId, currency) {
   const total = expenses.filter((item) => item.kind === "expense").reduce((sum, item) => sum + item.amount, 0);
   const mine = netBalances(expenses)[userId] || 0;
@@ -147,7 +145,7 @@ function spendingSummary(expenses, userId, currency) {
 const RoamContext = createContext(null);
 export const useRoam = () => useContext(RoamContext);
 
-export default function RoamShell({ voiceEnabled = false, children }) {
+export default function RoamShell({ children }) {
   const pathname = usePathname();
   const router = useRouter();
   const routeTripId = pathname.match(TRIP_ROUTE)?.[1] ?? null;
@@ -193,7 +191,7 @@ export default function RoamShell({ voiceEnabled = false, children }) {
   const panelRef = useRef(null);
   const saveTimer = useRef(null);
   const [panelTab, setPanelTab] = useState("itinerary");
-  // An expense the voice agent filled in, waiting in the form for the user to save.
+  // An expense the assistant filled in, waiting in the form for the user to save.
   const [expenseDraft, setExpenseDraft] = useState(null);
   const { theme, toggleTheme } = useTheme();
 
@@ -599,7 +597,7 @@ export default function RoamShell({ voiceEnabled = false, children }) {
     if (pathname !== path) router.push(path);
   };
 
-  // A trip asked for by voice from another page is planned once home is showing.
+  // A trip the assistant asked for from another page is planned once home is showing.
   const queuedPlanRef = useRef(null);
   const planTrip = (request) => {
     if (pathname === "/" && view === "globe") return generateFromPrompt(request);
@@ -617,7 +615,6 @@ export default function RoamShell({ voiceEnabled = false, children }) {
   });
 
   // Live prices come from the Chrome extension, which hands back what the user chose to keep.
-  const stopVoiceRef = useRef(null);
   const { search: openExtension, offer, dismissOffer } = useRoamExtension({
     onFound: (find, tripId) => {
       const current = view === "globe" ? null : tripRef.current;
@@ -631,8 +628,7 @@ export default function RoamShell({ voiceEnabled = false, children }) {
   });
   const searchPrices = async (request) => {
     const result = await openExtension(request);
-    if (result === "opened") stopVoiceRef.current(); // only one of them listens at a time
-    else setPanelTab("itinerary"); // where the button or link to carry on is
+    if (result !== "opened") setPanelTab("itinerary"); // where the button or link to carry on is
     return result;
   };
   const searchFor = (details) => {
@@ -648,7 +644,8 @@ export default function RoamShell({ voiceEnabled = false, children }) {
     return Boolean(search);
   };
 
-  const voiceActions = useVoiceActions({
+  useRoamBridge({
+    ready: auth.status !== "loading" && savedLoaded && introDone,
     screen,
     trip: view === "globe" ? null : trip,
     viewOnly,
@@ -666,7 +663,6 @@ export default function RoamShell({ voiceEnabled = false, children }) {
     },
     planTrip,
     refineTrip: handleRefine,
-    searchPrices,
     goTo,
     showPanel: (tab) => {
       setPanelTab(tab);
@@ -709,18 +705,6 @@ export default function RoamShell({ voiceEnabled = false, children }) {
       if (next !== theme) toggleTheme();
     },
   });
-  const { answer: answerVoice } = voiceActions;
-  const voice = useVoiceAgent({
-    enabled: voiceEnabled,
-    runTool: voiceActions.run,
-    getContext: voiceActions.getContext,
-    onEnded: useCallback(() => answerVoice(false), [answerVoice]),
-  });
-
-  useEffect(() => {
-    stopVoiceRef.current = voice.close;
-  });
-
   const globeMode = view === "arriving" ? "arriving" : loading && view === "globe" ? "thinking" : "idle";
   const showMap = view !== "globe" && trip;
 
@@ -747,7 +731,6 @@ export default function RoamShell({ voiceEnabled = false, children }) {
     focusSavedTrip: (savedId) => setGlobeFocusId(savedId == null ? null : markerIdBySaved[savedId]),
     showSharedTrip: setSharedTrip,
     refreshTrips,
-    voice,
   };
 
   const navLink = (href, label) => (
@@ -842,14 +825,11 @@ export default function RoamShell({ voiceEnabled = false, children }) {
               </button>
             </div>
           )}
-          <VoiceButton voice={voice} className="icon-button header-voice" />
           <ThemeToggle />
           {!isAuthScreen(screen) && auth.status !== "loading" && (
             <AccountMenu user={auth.user} onLogout={logout} onNavigate={() => { if (view !== "globe") closeTrip(); }} />
           )}
         </header>
-
-        <VoicePanel voice={voice} confirm={voiceActions.confirm} onAnswer={voiceActions.answer} undoNote={voiceActions.undoNote} onUndo={voiceActions.undo} />
 
         <main className="roam-stage">
           {showMap && (
@@ -997,9 +977,7 @@ export default function RoamShell({ voiceEnabled = false, children }) {
                 {viewOnly ? (
                   <p className="view-only-note"><EyeIcon /> Shared with you — view only</p>
                 ) : showExpenses ? null : (
-                  <RefineInput onRefine={handleAsk} loading={loading} error={error}>
-                    <VoiceButton voice={voice} />
-                  </RefineInput>
+                  <RefineInput onRefine={handleAsk} loading={loading} error={error} />
                 )}
                 <p className="panel-disclaimer">
                   {showExpenses ? "Everyone on the trip can add, edit and delete expenses." : "AI suggestions — check places, hours and prices before you go."}

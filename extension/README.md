@@ -1,6 +1,6 @@
 # Roam for Chrome
 
-Ask out loud, and Roam searches ixigo, MakeMyTrip, redBus and Airbnb in tabs you can watch, then tells you what it found. It can't book, pay, sign in or fill in personal details.
+Roam's voice assistant. It plans and changes your trips in the Roam site, and searches ixigo, MakeMyTrip, redBus and Airbnb in tabs you can watch. It can't book, pay, sign in or fill in personal details.
 
 ## Install
 
@@ -11,6 +11,15 @@ Ask out loud, and Roam searches ixigo, MakeMyTrip, redBus and Airbnb in tabs you
 5. Click the Roam icon in the toolbar, agree to the dialog, and tap the mic.
 
 After changing the code, build again and press the reload arrow on `chrome://extensions`.
+
+## Your trips
+
+Ask it to plan, rework or edit a trip, open or save one, note an expense, show a day on the map or switch the theme. It works through your Roam tab, and opens one if there isn't any.
+
+- Deleting a trip or a day, or leaving an unsaved trip, needs a tap on **Confirm** in the panel.
+- **Undo** takes back its last change.
+- Right after reading a web page it won't change a trip until you say so, so a page can't tell it to.
+- Turn on **Hey Roam** at the bottom of the panel to start by voice while the panel is open.
 
 To use your live site: `ROAM_URL=https://your-site npm run build:extension`. The site needs this version of `app/api/voice/token`.
 
@@ -29,15 +38,22 @@ With a trip open in Roam, press **Flights**, **Trains**, **Buses** or **Hotels**
 | --- | --- |
 | `src/panel.js` | side panel, use dialog and the voice chat |
 | `src/browser.js` | opens and works tabs, only in the Roam group and on allowed sites |
+| `src/wake.js` | “Hey Roam” |
+| `../hooks/useRoamBridge.js` | runs trip actions in the Roam page |
+| `../lib/voice/tools.js` | trip actions Gemini can ask for |
 | `src/background.js` | takes searches from the Roam site and opens the panel |
 | `src/jobs.js`, `../lib/browse/job.js` | the checklist: order, second site to try, and totals |
-| `src/roam.js` | saves a result to the trip open in Roam |
+| `src/roam.js` | works the Roam tab and saves results to a trip |
 | `../lib/browse/handoff.js` | what may pass between Roam and the extension |
 | `src/page.js` | reads and presses things inside a page |
 | `../lib/browse/sites.js` | allowed sites, search links, and private pages it never reads |
 | `../lib/browse/guard.js` | buttons and fields it refuses |
-| `../lib/browse/tools.js` | actions Gemini can ask for |
+| `../lib/browse/tools.js` | website actions, the page rule and the full list |
 | `../lib/browse/instructions.js` | how the assistant behaves |
+
+## Checking its choices
+
+`npm run eval:assistant` types about 40 requests to the real model and lists the ones where it picked the wrong action. Run it before and after changing an action or the instructions. It uses your Gemini allowance.
 
 ## Before sharing it
 

@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "build:extension": "node scripts/build-extension.mjs",
+    "eval:assistant": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file=.env.local scripts/eval-assistant.mjs",
     "gen:land-mask": "node scripts/generate-land-mask.mjs",
     "setup:appwrite": "node scripts/setup-appwrite.mjs",
     "deploy:onboarding": "node scripts/deploy-onboarding.mjs",

@@ -25,6 +25,18 @@
       </section>
 
       <p id="error" class="error" role="alert" hidden></p>
+      <section id="confirm" class="notice" role="alertdialog" aria-labelledby="confirm-title" hidden>
+        <p><strong id="confirm-title"></strong></p>
+        <p class="small" id="confirm-detail"></p>
+        <div class="row">
+          <button type="button" class="outline" id="confirm-no">Cancel</button>
+          <button type="button" class="primary small-button danger" id="confirm-yes"></button>
+        </div>
+      </section>
+      <div id="undo" class="notice undo" hidden>
+        <span id="undo-note"></span>
+        <button type="button" class="outline" id="undo-button">Undo</button>
+      </div>
       <div id="mic-help" class="notice" hidden>
         <p>Roam can’t hear you yet. Allow the microphone once, or type below.</p>
         <button type="button" class="outline" id="mic-allow">Allow microphone</button>
@@ -56,10 +68,11 @@
       <ol id="lines" aria-label="Conversation"></ol>
       <section id="examples" aria-label="Things to ask">
         <p class="small">Try asking</p>
+        <button type="button">Plan 4 relaxed days in Lisbon</button>
+        <button type="button">Move lunch to the end of day 2</button>
         <button type="button">Find flights from Delhi to Goa on 23 January</button>
         <button type="button">Show me AC sleeper buses from Delhi to Jaipur tomorrow</button>
-        <button type="button">Which trains go from Delhi to Muzaffarpur next Friday?</button>
-      </section>
+              </section>
     </main>
 
     <footer>
@@ -70,15 +83,20 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4z" /></svg>
         </button>
       </form>
+      <label class="wake" id="wake-row" hidden>
+        <input type="checkbox" id="wake" />
+        <span>Start when I say “Hey Roam”<small id="wake-note"></small></span>
+      </label>
     </footer>
 
     <dialog id="use" aria-labelledby="use-title">
       <form method="dialog" id="use-form">
         <h2 id="use-title">How Roam uses these sites</h2>
-        <p>Ask out loud, and Roam searches travel sites in tabs you can watch, then tells you what it found.</p>
+        <p>Ask out loud, and Roam plans and changes your trips, and searches travel sites in tabs you can watch.</p>
 
         <h3>What it does</h3>
         <ul>
+          <li>Plans, opens, edits and saves trips in your open Roam tab. Deleting one needs your tap.</li>
           <li>Opens tabs in a purple “Roam” group and works only in those. Your other tabs stay private.</li>
           <li>Searches, filters, scrolls and reads results aloud.</li>
           <li>Takes searches you send from Roam, and saves the results you choose to your trip. Everyone on a shared trip can see them.</li>
@@ -95,7 +113,7 @@
 
         <h3>Before you agree</h3>
         <ul>
-          <li>Your voice, and the text of pages Roam reads, go to Google Gemini. Google may use them to improve its products.</li>
+          <li>Your voice, your open trip, your list of trips, its spending and the text of pages Roam reads go to Google Gemini. Google may use them to improve its products.</li>
           <li>Prices and times can be wrong or change. Check the page before you book.</li>
           <li>Roam isn’t connected with ixigo, MakeMyTrip, redBus or Airbnb. A site may block it or limit your access, so using it there is your choice.</li>
         </ul>

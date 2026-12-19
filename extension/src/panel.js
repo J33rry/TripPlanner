@@ -1,9 +1,13 @@
 import { VoiceSession } from "../../lib/voice/session.js";
+import { VoiceError } from "../../lib/voice/schema.js";
 import { SITE_IDS, SITES } from "../../lib/browse/sites.js";
-import { BROWSE_TOOLS } from "../../lib/browse/tools.js";
+import { ASSISTANT_TOOLS, createPageGuard } from "../../lib/browse/tools.js";
+import { APP_TOOLS, parseCall } from "../../lib/voice/tools.js";
 import { RoamBrowser } from "./browser.js";
 import { checklist, compare, fullPrice, rupees, titleOf } from "../../lib/browse/job.js";
 import { JobBook } from "./jobs.js";
+import { RoamApp } from "./roam.js";
+import { listenForWake, wakeWordSupported } from "./wake.js";
 
 const ROAM_URL = process.env.ROAM_URL; // filled in by scripts/build-extension.mjs
 const STATUS = {
@@ -14,7 +18,9 @@ const STATUS = {
   working: "Working on it…",
   speaking: "Roam is talking",
 };
-const IDLE_MS = 60 * 1000; // longer than on the site: people stop to look at the results
+const IDLE_MS = 60 * 1000; // people stop to look at the results
+const CONFIRM_MS = 60 * 1000;
+const TERMS = 2; // raised when what's sent or done changes, so people are asked again
 
 const $ = (id) => document.getElementById(id);
 const use = $("use");
@@ -26,6 +32,9 @@ let browser = null;
 let arrived = null; // a search from Roam, waiting while another one is running
 let chat = { status: "off", lines: [], mic: "starting" };
 let activity = "";
+let wakeOn = false;
+let wakeBlocked = false;
+let stopWake = null;
 
 // ---------- What Roam can do, and which sites it may use ----------
 
@@ -61,16 +70,62 @@ use.addEventListener("close", async () => {
   }
   sites = siteBoxes.filter((box) => box.checked).map((box) => box.value);
   agreed = true;
-  await chrome.storage.local.set({ agreed, sites, asked: SITE_IDS });
+  await chrome.storage.local.set({ agreed, sites, asked: SITE_IDS, terms: TERMS });
   render();
   takeRequest();
+});
+
+// ---------- The Roam app: its taps and undo ----------
+
+let answerConfirm = null;
+
+/** Shows a Confirm card and resolves to true only if it's tapped. */
+function askUser({ title, detail, action }) {
+  answerConfirm?.(false);
+  $("confirm-title").textContent = title;
+  $("confirm-detail").textContent = detail || "";
+  $("confirm-yes").textContent = action;
+  $("confirm").hidden = false;
+  return new Promise((resolve) => {
+    const settle = (yes) => {
+      clearTimeout(timer);
+      if (answerConfirm === settle) {
+        answerConfirm = null;
+        $("confirm").hidden = true;
+      }
+      resolve(yes);
+    };
+    const timer = setTimeout(() => settle(false), CONFIRM_MS);
+    answerConfirm = settle;
+    $("confirm").scrollIntoView({ block: "nearest" });
+  });
+}
+$("confirm-yes").addEventListener("click", () => answerConfirm?.(true));
+$("confirm-no").addEventListener("click", () => answerConfirm?.(false));
+
+function showUndo(note) {
+  $("undo").hidden = !note;
+  $("undo-note").textContent = note || "";
+}
+
+const roam = new RoamApp({ confirm: askUser, onUndo: showUndo });
+const guard = createPageGuard();
+
+$("undo-button").addEventListener("click", async () => {
+  showError("");
+  try {
+    await roam.run("trip_undo", {});
+    session?.tell("The user undid your last trip change by pressing Undo. Don't redo it. Reply with only a word or two.");
+  } catch (error) {
+    showError(error.message);
+  }
 });
 
 // ---------- The search from Roam, and its checklist ----------
 
 const { id: windowId } = await chrome.windows.getCurrent();
 const requestKey = `request-${windowId}`;
-const book = new JobBook({ windowId, getSites: () => sites, getPage: () => browser.evidence(), onChange: () => renderJob() });
+const book = new JobBook({ windowId, getSites: () => sites, getPage: () => browser.evidence(), fromTrip: (said) => roam.run("search_request", said), onChange: () => renderJob() });
 
 const make = (tag, text, className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
 
@@ -125,6 +180,7 @@ async function begin(request) {
   arrived = null;
   stop();
   $("job-note").textContent = "";
+  roam.tabId = request.tabId; // the tab that asked
   await book.accept(request);
   say(request.request);
 }
@@ -190,6 +246,7 @@ function render() {
   $("mic-help").hidden = mic !== "blocked";
   $("examples").hidden = chat.lines.length > 0 || Boolean(book.job);
   renderJob();
+  syncWake();
 
   const list = $("lines");
   const atEnd = list.parentElement.scrollHeight - list.parentElement.scrollTop - list.parentElement.clientHeight < 80;
@@ -219,8 +276,48 @@ async function talk() {
   askForMic();
 }
 
+/** Listens for "Hey Roam" only while there's no chat, and only if it was turned on. */
+function syncWake() {
+  const wanted = agreed && wakeOn && !wakeBlocked && !session && !use.open;
+  if (wanted && !stopWake) {
+    stopWake = listenForWake(
+      () => {
+        stopWake = null;
+        talk();
+      },
+      () => {
+        stopWake = null;
+        wakeBlocked = true;
+        renderWake();
+      }
+    );
+  } else if (!wanted && stopWake) {
+    stopWake();
+    stopWake = null;
+  }
+}
+
+function renderWake() {
+  $("wake-row").hidden = !wakeWordSupported();
+  $("wake").checked = wakeOn && !wakeBlocked;
+  $("wake-note").textContent = wakeBlocked
+    ? "Chrome blocked the microphone for this."
+    : "Keeps the mic on while this panel is open. Chrome may send what it hears to its own speech service.";
+  syncWake();
+}
+
+$("wake").addEventListener("change", async () => {
+  wakeOn = $("wake").checked;
+  wakeBlocked = false;
+  await chrome.storage.local.set({ wake: wakeOn });
+  if (wakeOn && !(await micAllowed())) askForMic();
+  renderWake();
+});
+
 async function start() {
   if (session || !agreed) return;
+  stopWake?.(); // the chat needs the microphone to itself
+  stopWake = null;
   showError("");
   activity = "";
   browser = new RoamBrowser({
@@ -232,11 +329,11 @@ async function start() {
       render();
     },
   });
-  const tabs = await browser.describe();
+  const [tabs, app] = await Promise.all([browser.describe(), roam.state()]);
   if (session) return;
   const hands = browser;
   session = new VoiceSession({
-    tools: BROWSE_TOOLS,
+    tools: ASSISTANT_TOOLS,
     tokenUrl: `${ROAM_URL}/api/voice/token`,
     workletUrl: "mic-worklet.js",
     idleMs: IDLE_MS,
@@ -245,14 +342,34 @@ async function start() {
       today: new Date().toLocaleDateString("en-CA"),
       weekday: new Date().toLocaleDateString("en", { weekday: "long" }),
       sites_you_may_use: sites,
+      roam_app: app || "Not open in a tab yet. The first trip action opens it.",
       roam_tabs: tabs,
       ...(book.job && { search_checklist: { ...(book.job.tripTitle && { from_roam_trip: book.job.tripTitle }), searching_for: book.job.kinds, ...book.guide() } }),
     }),
     runTool: async (name, args) => {
-      if (name === "open_search") book.beforeSearch();
-      return hands.run(name, args);
+      guard.check(name);
+      try {
+        if (Object.hasOwn(APP_TOOLS, name)) {
+          if (hands.stopped) throw new VoiceError("The user stopped you.");
+          activity = "Working in Roam";
+          render();
+          try {
+            return await roam.run(name, parseCall(name, args));
+          } finally {
+            activity = "";
+            render();
+          }
+        }
+        if (name === "web_search") book.beforeSearch();
+        return await hands.run(name, args);
+      } finally {
+        guard.ran(name);
+      }
     },
-    onUserTurn: () => { hands.paused = false; },
+    onUserTurn: () => {
+      hands.paused = false;
+      guard.userSpoke();
+    },
     onChange: (next) => {
       chat = next;
       remindIfStuck(next.waiting);
@@ -262,6 +379,7 @@ async function start() {
     onEnd: ({ error }) => {
       hands.stopped = true;
       session = null;
+      answerConfirm?.(false);
       remindIfStuck(false);
       chat = { ...chat, status: "off" };
       showError(error);
@@ -300,6 +418,8 @@ addEventListener("keydown", (event) => {
 chrome.runtime.onMessage.addListener(async (message, sender) => {
   if (sender.id !== chrome.runtime.id) return;
   if (message?.roam === "mic-allowed") {
+    wakeBlocked = false;
+    renderWake();
     // Pick the microphone up if a typed chat is already going.
     if (session) session.startMic();
     else {
@@ -313,13 +433,15 @@ chrome.runtime.onMessage.addListener(async (message, sender) => {
   else if (message?.roam === "user-acted") browser.paused = true;
 });
 
-const saved = await chrome.storage.local.get(["agreed", "sites", "asked"]);
+const saved = await chrome.storage.local.get(["agreed", "sites", "asked", "terms", "wake"]);
 // A site added since they agreed: ask again, with their earlier choices kept.
 const asked = saved.asked || ["ixigo", "makemytrip", "redbus"];
 const added = SITE_IDS.filter((id) => !asked.includes(id));
-agreed = saved.agreed === true && !added.length;
+agreed = saved.agreed === true && saved.terms === TERMS && !added.length;
+wakeOn = saved.wake === true;
 if (Array.isArray(saved.sites)) sites = SITE_IDS.filter((id) => saved.sites.includes(id) || added.includes(id));
 await book.load();
 render();
 if (agreed) takeRequest();
 else showUse();
+renderWake();

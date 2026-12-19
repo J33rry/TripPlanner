@@ -3,14 +3,13 @@
 import Link from "next/link";
 import ErrorBanner from "./ErrorBanner";
 import { tripHref, useRoam } from "./RoamShell";
-import { VoiceButton } from "./VoicePanel";
 import { ArrowIcon, CloseIcon, SparkleIcon } from "./icons";
 import { placeTitle, savedMeta } from "@/lib/tripDisplay";
 
 const RECENT_LIMIT = 5;
 
 export default function HomeScreen() {
-  const { view, loading, error, prompt, setPrompt, generateFromPrompt, cancel, clearError, retryLastRequest, savedTrips, images, deleteSaved, auth, voice } = useRoam();
+  const { view, loading, error, prompt, setPrompt, generateFromPrompt, cancel, clearError, retryLastRequest, savedTrips, images, deleteSaved, auth } = useRoam();
 
   return (
     <div className="home-ui" aria-hidden={view === "arriving"}>
@@ -71,7 +70,6 @@ export default function HomeScreen() {
             disabled={loading}
             autoComplete="off"
           />
-          <VoiceButton voice={voice} />
           {loading ? (
             <button type="button" className="dark-pill composer-submit" onClick={cancel}>Cancel</button>
           ) : (

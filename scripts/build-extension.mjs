@@ -26,8 +26,7 @@ const shared = {
 await build({ ...shared, format: "esm", entryPoints: ["extension/src/panel.js"] });
 await build({ ...shared, format: "iife", entryPoints: ["extension/src/page.js", "extension/src/background.js", "extension/src/mic.js"] });
 
-for (const file of ["panel.html", "panel.css", "mic.html", "icon-16.png", "icon-48.png", "icon-128.png"]) await cp(new URL(file, from), new URL(file, to));
-await cp(new URL("public/voice/mic-worklet.js", root), new URL("mic-worklet.js", to));
+for (const file of ["panel.html", "panel.css", "mic.html", "mic-worklet.js", "icon-16.png", "icon-48.png", "icon-128.png"]) await cp(new URL(file, from), new URL(file, to));
 
 const manifest = JSON.parse(await readFile(new URL("manifest.json", from), "utf8"));
 manifest.host_permissions.push(`${roam.origin}/*`);

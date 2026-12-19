@@ -24,7 +24,7 @@ input     free-form text — "4 relaxed days in lisbon with great food"
 model     groq · openai/gpt-oss-120b · strict json schema
 pipeline  guardrail → generate → repair → zod → interactive ui
 edit      expand · inline edit · drag to reorder · remove · refine
-voice     talk to plan, edit and get around · undo · optional “hey roam”
+voice     in the chrome extension · plan, edit, search prices · undo · “hey roam”
 saved     appwrite account · a url per trip · view-only share links
 theme     light · dark · follows the system until you pick one
 ```
@@ -61,13 +61,13 @@ npm run dev                    # http://localhost:3000
 
 For a production build: `npm run build && npm start`.
 
-There is also a Chrome extension that searches travel sites by voice: see [extension/README.md](extension/README.md).
+The voice assistant lives in a Chrome extension, which plans and edits your trips and searches travel sites: see [extension/README.md](extension/README.md).
 
 | variable | required | purpose |
 | --- | --- | --- |
 | `GROQ_API_KEY` | yes | server-side access to Groq for generation, refinement and guardrails |
 | `GROQ_MODEL` | no | override the generation model — defaults to `openai/gpt-oss-120b` |
-| `GEMINI_API_KEY` | for voice | server key for the voice agent (Gemini Live); without it the mic buttons are hidden. It's read at build time too, so rebuild after adding it |
+| `GEMINI_API_KEY` | for voice | server key for the extension's voice assistant (Gemini Live) |
 | `GEMINI_LIVE_MODEL` | no | override the voice model — defaults to `gemini-4-live` |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | for the map | browser key for the Maps JavaScript API, which draws the trip map; without it trips open with a "map couldn't load" notice |
 | `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` | no | a Google Cloud map ID for custom map styling — defaults to Google's `DEMO_MAP_ID` |

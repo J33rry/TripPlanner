@@ -159,7 +159,7 @@ export class RoamBrowser {
 
   async pick(number) {
     const tab = (await this.tabs())[number - 1];
-    if (!tab) throw new VoiceError("There’s no Roam tab with that number. Use list_tabs.");
+    if (!tab) throw new VoiceError("There’s no Roam tab with that number. Use web_tabs list.");
     return tab;
   }
 
@@ -174,7 +174,7 @@ export class RoamBrowser {
     if (this.stopped) throw new VoiceError("The user stopped you.");
     if (this.paused) throw new VoiceError(PAUSED);
     switch (name) {
-      case "open_search": {
+      case "web_search": {
         const { name: site } = SITES[args.site];
         if (!this.getSites().includes(args.site)) throw new VoiceError(`The user has switched ${site} off in the panel.`);
         const { url, filled } = searchAddress(args);
@@ -182,11 +182,11 @@ export class RoamBrowser {
         const page = await this.readAfter(await this.open(url), { prices: filled });
         return { page, ...(!filled && { note: `${site} has no search link for ${args.kind}, so this is its start page. Fill in the form.` }) };
       }
-      case "read_page": {
+      case "web_read": {
         this.onActivity(args.find ? `Looking for “${args.find}”` : "Reading the page");
         return { page: await this.readAfter((await this.current()).id, args) };
       }
-      case "click": {
+      case "web_click": {
         const tab = await this.current();
         this.onActivity("Pressing a button");
         const before = new Set((await chrome.tabs.query({ windowId: this.windowId })).map(({ id }) => id));
@@ -195,41 +195,40 @@ export class RoamBrowser {
         const next = await this.adopt(tab.id, before);
         return { pressed, ...(next !== tab.id && { note: "It opened in a new Roam tab." }), page: await this.readAfter(next) };
       }
-      case "type_text": {
+      case "web_type": {
         const tab = await this.current();
         this.onActivity(`Typing “${args.text}”`);
         const typed = await this.inPage(tab.id, "type", args);
         await sleep(700);
         return { ...typed, page: await this.readAfter(tab.id) };
       }
-      case "scroll":
+      case "web_scroll":
         this.onActivity("Scrolling");
         return this.scroll((await this.current()).id, args);
-      case "point_at":
+      case "web_point":
         this.onActivity("Showing you");
         return this.inPage((await this.current()).id, "point", args);
-      case "go_back": {
+      case "web_back": {
         const tab = await this.current();
         this.onActivity("Going back");
         await chrome.tabs.goBack(tab.id).catch(() => { throw new VoiceError("There’s nothing to go back to."); });
         return { page: await this.readAfter(tab.id) };
       }
-      case "list_tabs":
-        return { tabs: await this.describe() };
-      case "switch_tab": {
+      case "web_tabs": {
+        if (args.action === "list") return { tabs: await this.describe() };
+        if (args.tab === undefined) throw new VoiceError("Say which tab, using its number from web_tabs list.");
         const tab = await this.pick(args.tab);
+        if (args.action === "close") {
+          await chrome.tabs.remove(tab.id);
+          return { closed: true, tabs: await this.describe() };
+        }
         await chrome.tabs.update(tab.id, { active: true });
         this.tabId = tab.id;
         this.onActivity("Switching tabs");
         return { page: await this.readAfter(tab.id) };
       }
-      case "close_tab": {
-        const tab = await this.pick(args.tab);
-        await chrome.tabs.remove(tab.id);
-        return { closed: true, tabs: await this.describe() };
-      }
       default:
-        this.onActivity(name === "show_trip" ? "Showing your trip" : name === "save_option" ? "Saving to your trip" : "Updating the checklist");
+        this.onActivity(name === "search_save_result" ? "Saving to your trip" : "Updating the checklist");
         return this.runOther(name, args);
     }
   }

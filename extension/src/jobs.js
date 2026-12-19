@@ -2,16 +2,19 @@ import { VoiceError } from "../../lib/voice/schema.js";
 import { KINDS } from "../../lib/browse/sites.js";
 import { shareableAddress } from "../../lib/browse/handoff.js";
 import { createJob, failSearch, guide, missingDetails, optionBy, recordOptions, searchesOf, siteName, toFind, updateJob } from "../../lib/browse/job.js";
-import { saveToTrip, showTrip } from "./roam.js";
+import { saveToTrip } from "./roam.js";
 
 /**
  * The search being worked on in this window, with its checklist. It's kept
  * after every step until Chrome closes, so closing the panel doesn't lose it.
  */
 export class JobBook {
-  /** `getPage()` gives what Roam has really read in the tab in front: `{ site, url, numbers }`. */
-  constructor({ windowId, getSites, getPage, onChange }) {
-    Object.assign(this, { key: `job-${windowId}`, getSites, getPage, onChange });
+  /**
+   * `getPage()` gives what Roam has really read in the tab in front: `{ site, url, numbers }`.
+   * `fromTrip(said)` resolves to a search request filled in from the trip open in Roam.
+   */
+  constructor({ windowId, getSites, getPage, fromTrip, onChange }) {
+    Object.assign(this, { key: `job-${windowId}`, getSites, getPage, fromTrip, onChange });
     this.job = null;
   }
 
@@ -47,27 +50,35 @@ export class JobBook {
     const gap = this.job && missingDetails(this.job).join();
     if (!gap || gap === this.gap) return;
     this.gap = gap;
-    throw new VoiceError(`The checklist is still missing: ${gap}. Call plan_search with what the user told you, then do what it says next.`);
+    throw new VoiceError(`The checklist is still missing: ${gap}. Call search_plan with what the user told you, then do what it says next.`);
   }
 
   open() {
-    if (!this.job) throw new VoiceError("There’s no checklist yet. Call plan_search first.");
+    if (!this.job) throw new VoiceError("There’s no checklist yet. Call search_plan first.");
     return this.job;
   }
 
   async run(name, args) {
     switch (name) {
-      case "plan_search": {
+      case "search_plan": {
         const kinds = args.kinds?.map((kind) => kind.toLowerCase());
         if (kinds?.some((kind) => !KINDS.includes(kind))) throw new VoiceError(`kinds can only be: ${KINDS.join(", ")}.`);
         for (const key of ["start", "end"]) {
           if (args[key] && !(/^\d{4}-\d{2}-\d{2}$/.test(args[key]) && args[key] >= new Date().toLocaleDateString("en-CA"))) throw new VoiceError(`${key} must be a date from today on, written YYYY-MM-DD.`);
         }
-        if (!this.job && !kinds) throw new VoiceError("Say what to search for in kinds.");
-        await this.keep(this.job ? updateJob(this.job, { ...args, kinds }) : createJob({ ...args, id: crypto.randomUUID(), kinds }));
+        let { job } = this;
+        if (args.for_open_trip) {
+          if (!kinds && !job) throw new VoiceError("Say what to search for in kinds.");
+          const said = Object.fromEntries(["request", "from", "start", "end", "adults", "budget"].filter((key) => args[key] !== undefined).map((key) => [key, args[key]]));
+          const { request } = await this.fromTrip({ ...said, kinds: kinds || job.kinds });
+          // A different trip starts a new checklist; the same one carries on.
+          if (job?.tripId !== request.tripId) job = createJob(request);
+        }
+        if (!job && !kinds) throw new VoiceError("Say what to search for in kinds.");
+        await this.keep(job ? updateJob(job, { ...args, kinds }) : createJob({ ...args, id: crypto.randomUUID(), kinds }));
         return this.guide();
       }
-      case "record_options": {
+      case "search_record": {
         const job = this.open();
         const page = await this.getPage();
         const unseen = args.options.filter(({ price }) => !page.numbers.has(String(Math.round(price))));
@@ -83,9 +94,7 @@ export class JobBook {
       case "search_failed":
         await this.keep(failSearch(this.open(), args, this.getSites()));
         return this.guide();
-      case "show_trip":
-        return showTrip(this.job || {});
-      case "save_option":
+      case "search_save_result":
         return this.save(args.option);
       default:
         throw new VoiceError(`There is no action called ${name}.`);

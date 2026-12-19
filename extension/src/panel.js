@@ -9,13 +9,13 @@ import { checklist, compare, fullPrice, rupees, titleOf } from "../../lib/browse
 import { currentExchange, withExchange } from "../../lib/browse/screen.js";
 import { make, optionList, result } from "./cards.js";
 import { createMenu } from "./menu.js";
+import { createVoiceGlobe } from "./voiceGlobe.js";
 import { JobBook } from "./jobs.js";
 import { RoamApp } from "./roam.js";
 import { listenForWake, wakeWordSupported } from "./wake.js";
 
 const ROAM_URL = process.env.ROAM_URL; // filled in by scripts/build-extension.mjs
 const STATUS = {
-  off: "Tap the mic to talk",
   connecting: "Connecting…",
   listening: "Listening",
   slow: "Slow connection, still waiting…",
@@ -28,6 +28,7 @@ const TERMS = 2; // raised when what's sent or done changes, so people are asked
 
 const $ = (id) => document.getElementById(id);
 const use = $("use");
+const voiceGlobe = createVoiceGlobe($("orb").querySelector("canvas"));
 
 let sites = SITE_IDS;
 let agreed = false;
@@ -434,13 +435,16 @@ function renderExchange() {
 function render() {
   const on = Boolean(session);
   const { status, mic } = chat;
-  $("orb").className = `orb is-${on ? status : "off"}`;
+  voiceGlobe.listen(on);
+  $("orb").classList.toggle("is-on", on); // the badge turns from a mic into a stop square
   $("orb").setAttribute("aria-label", on ? "Stop talking to Roam" : "Talk to Roam");
-  $("status").textContent = on && mic === "blocked" && status === "listening" ? "Ready, type below" : STATUS[on ? status : "off"];
+  $("status").textContent = on && mic === "blocked" && status === "listening" ? "Ready, type below" : on ? STATUS[status] : "";
   $("activity").textContent = on ? activity : "";
   $("stop").hidden = !on;
   $("mic-help").hidden = mic !== "blocked";
-  $("examples").hidden = chat.lines.length > 0 || Boolean(book.job);
+  const busy = chat.lines.length > 0 || Boolean(book.job);
+  $("examples").hidden = busy;
+  $("voice").classList.toggle("compact", busy); // the globe makes room for what's shown
   renderJob();
   syncWake();
 
@@ -569,7 +573,7 @@ async function start() {
       remindIfStuck(next.waiting);
       render();
     },
-    onLevel: (level) => $("orb").style.setProperty("--level", level.toFixed(3)),
+    onLevel: (level) => voiceGlobe.level(level),
     onEnd: ({ error }) => {
       hands.stopped = true;
       session = null;

@@ -8,7 +8,7 @@ Roam's voice assistant. It plans and changes your trips in the Roam site, and se
 2. Run `npm run build:extension`.
 3. Open `chrome://extensions` and turn on **Developer mode**.
 4. Press **Load unpacked** and choose the `extension/build` folder.
-5. Click the Roam icon in the toolbar, agree to the dialog, and tap the mic.
+5. Click the Roam icon in the toolbar, agree to the dialog, and tap the globe in the middle.
 
 After changing the code, build again and press the reload arrow on `chrome://extensions`.
 
@@ -47,6 +47,7 @@ With a trip open in Roam, press **Flights**, **Trains**, **Buses** or **Hotels**
 | --- | --- |
 | `src/panel.js` | side panel, its screens, use dialog and the voice chat |
 | `src/menu.js`, `src/globe.js` | the side menu and its globe |
+| `src/voiceGlobe.js` | the globe you tap to talk; it turns into the trip-planning orb while Roam has the mic |
 | `src/cards.js`, `../lib/browse/screen.js` | result cards, tables and history |
 | `src/browser.js` | opens and works tabs, only in the Roam group and on allowed sites |
 | `src/wake.js` | “Hey Roam” |

@@ -4,7 +4,7 @@
   "version": "0.4.0",
   "description": "Ask out loud: Roam plans your trips and searches ixigo, MakeMyTrip, redBus and Airbnb.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzYy1zw4XDZn8Yi6xHx/CWJX9BU0QIi51LygAiTgEowTn8mzy2zTs0K99NvlwMETxQXBv4H1AGucpnf4J20B1s3S5C4Iot0xoJNg7GghxxDxk7J0laWdFLoyzw6rYDenpBXNY7RLcG3XU3blduQLmyw0Cm+JaVub2ehfkz9rZsFQBF8LgfOATWRgLmVGR+sTz4q+qDHbVCBdvNbYqFsxqawfu0q19bmUIGCxVcj5BgbdapckyhjYXEH+kzR6SRQ7T6F/VprTYBQLm9RqYJUGP40rEAmqQegdM2dAwvplCHBMk7Hewb/F+cVQatsB/NbxlJfiSv9QMv/tZv7OuA9cwJQIDAQAB",
-  "minimum_chrome_version": "121",
+  "minimum_chrome_version": "123",
   "icons": {
     "16": "icon-16.png",
     "48": "icon-48.png",

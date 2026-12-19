@@ -1,10 +1,14 @@
 import { VoiceSession } from "../../lib/voice/session.js";
 import { VoiceError } from "../../lib/voice/schema.js";
 import { SITE_IDS, SITES } from "../../lib/browse/sites.js";
-import { ASSISTANT_TOOLS, createPageGuard } from "../../lib/browse/tools.js";
+import { ASSISTANT_TOOLS, createPageGuard, parseBrowseCall } from "../../lib/browse/tools.js";
+import { shareableAddress } from "../../lib/browse/handoff.js";
 import { APP_TOOLS, parseCall } from "../../lib/voice/tools.js";
 import { RoamBrowser } from "./browser.js";
 import { checklist, compare, fullPrice, rupees, titleOf } from "../../lib/browse/job.js";
+import { currentExchange, withExchange } from "../../lib/browse/screen.js";
+import { make, optionList, result } from "./cards.js";
+import { createMenu } from "./menu.js";
 import { JobBook } from "./jobs.js";
 import { RoamApp } from "./roam.js";
 import { listenForWake, wakeWordSupported } from "./wake.js";
@@ -35,6 +39,154 @@ let activity = "";
 let wakeOn = false;
 let wakeBlocked = false;
 let stopWake = null;
+let chatId = 0;
+let shown = { key: "", items: [] }; // what's on screen for the request in hand
+let history = [];
+let keepHistory = true;
+
+// ---------- The screens and the side menu ----------
+
+const SCREENS = [
+  { id: "ai", label: "AI", title: "Roam AI" },
+  { id: "saved", label: "Saved items", title: "Saved" },
+  { id: "history", label: "History", title: "History" },
+  { id: "settings", label: "Settings", title: "Settings" },
+];
+let screen = "ai";
+
+const menu = createMenu({ dialog: $("menu"), toggle: $("menu-toggle"), items: SCREENS, onSelect: (id) => openScreen(id) });
+
+function openScreen(id) {
+  const changed = screen !== id;
+  screen = id;
+  for (const item of SCREENS) $(`screen-${item.id}`).hidden = item.id !== id;
+  $("screen-title").textContent = SCREENS.find((item) => item.id === id).title;
+  document.querySelector("footer").hidden = id !== "ai";
+  document.querySelector("main").scrollTop = 0;
+  menu.show(id);
+  if (changed) $("screen-title").animate([{ opacity: 0 }, { opacity: 1 }], 380);
+  if (id === "saved") showSaved();
+  if (id === "history") showHistory();
+  if (id === "settings") showSettings();
+}
+
+// ---------- Light or dark ----------
+
+function applyTheme(theme = "system") {
+  if (theme === "system") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = theme;
+  document.querySelector(`input[name="theme"][value="${theme}"]`).checked = true;
+  menu.redraw();
+}
+// Applied before anything else is loaded, so the panel doesn't flash the other one.
+chrome.storage.local.get("theme").then(({ theme }) => applyTheme(theme));
+for (const choice of document.querySelectorAll('input[name="theme"]')) {
+  choice.addEventListener("change", async () => {
+    applyTheme(choice.value);
+    await chrome.storage.local.set({ theme: choice.value });
+  });
+}
+
+// ---------- Saved items of the trip open in Roam ----------
+
+async function showSaved() {
+  const note = (text) => ($("saved-note").textContent = text);
+  note("Looking in Roam…");
+  try {
+    const saved = await roam.saved();
+    $("saved-list").replaceChildren();
+    $("saved-title").textContent = saved?.title || "Saved items";
+    if (!saved) return note("Open Roam in a tab to see a trip’s saved items.");
+    if (!saved.title) return note("No trip is open in Roam. Open one to see what’s saved on it.");
+    if (!saved.finds.length) return note("Nothing saved on this trip yet. Flights, trains, buses and stays you save appear here.");
+    note("Found, not booked. Prices are as they were when saved.");
+    for (const kind of ["flights", "trains", "buses", "hotels"]) {
+      const options = saved.finds.filter((find) => find.kind === kind);
+      if (options.length) $("saved-list").append(optionList(kind, options));
+    }
+  } catch (error) {
+    $("saved-list").replaceChildren();
+    note(error.message);
+  }
+}
+$("saved-refresh").addEventListener("click", showSaved);
+
+// ---------- Chat history ----------
+
+let historyTimer = null;
+
+/** Notes the exchange in hand, a moment after it stops changing. */
+function record() {
+  const { id, request, response } = currentExchange(chat.lines);
+  if (!keepHistory || !request) return;
+  const key = `${chatId}:${id}`;
+  history = withExchange(history, { key, at: Date.now(), request, response, results: shown.key === key ? shown.items : [] });
+  historyTimer ??= setTimeout(() => {
+    historyTimer = null;
+    chrome.storage.local.set({ history });
+    if (screen === "history") showHistory();
+  }, 600);
+}
+
+function showHistory() {
+  const open = new Set([...$("history-list").querySelectorAll("details[open]")].map((item) => item.dataset.key));
+  $("history-note").textContent = history.length ? "" : keepHistory ? "Nothing yet. What you ask Roam appears here." : "History is off. Turn it on in Settings.";
+  let day = "";
+  $("history-list").replaceChildren(
+    ...history.flatMap((entry) => {
+      const date = new Date(entry.at).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+      const heading = date === day ? null : make("h2", date);
+      day = date;
+      const item = document.createElement("details");
+      item.dataset.key = entry.key;
+      item.open = open.has(entry.key);
+      item.append(make("summary", entry.request), make("p", entry.response || "No reply."), ...entry.results.map(result));
+      return heading ? [heading, item] : [item];
+    })
+  );
+}
+
+async function clearHistory() {
+  clearTimeout(historyTimer);
+  historyTimer = null;
+  history = [];
+  await chrome.storage.local.remove("history");
+  showHistory();
+}
+
+// ---------- Settings ----------
+
+const settingBoxes = SITE_IDS.map((id) => {
+  const box = Object.assign(document.createElement("input"), { type: "checkbox", value: id });
+  const label = make("label", "", "setting");
+  label.append(make("span", SITES[id].name), box);
+  $("setting-sites").append(label);
+  box.addEventListener("change", async () => {
+    const chosen = settingBoxes.filter((other) => other.checked).map((other) => other.value);
+    if (!chosen.length) return (box.checked = true); // at least one stays on
+    sites = chosen;
+    await chrome.storage.local.set({ sites });
+  });
+  return box;
+});
+
+async function showSettings() {
+  for (const box of settingBoxes) box.checked = sites.includes(box.value);
+  $("keep-history").checked = keepHistory;
+  const allowed = await micAllowed();
+  $("mic-state").textContent = allowed ? "Allowed" : "Not allowed yet. You can still type.";
+  $("mic-settings").hidden = allowed;
+}
+
+$("keep-history").addEventListener("change", async () => {
+  keepHistory = $("keep-history").checked;
+  await chrome.storage.local.set({ keepHistory });
+});
+$("history-clear").addEventListener("click", async () => {
+  await clearHistory();
+  $("history-clear").textContent = "Cleared";
+  setTimeout(() => ($("history-clear").textContent = "Clear"), 2000);
+});
 
 // ---------- What Roam can do, and which sites it may use ----------
 
@@ -86,6 +238,8 @@ function askUser({ title, detail, action }) {
   $("confirm-detail").textContent = detail || "";
   $("confirm-yes").textContent = action;
   $("confirm").hidden = false;
+  menu.close();
+  openScreen("ai");
   return new Promise((resolve) => {
     const settle = (yes) => {
       clearTimeout(timer);
@@ -127,8 +281,6 @@ const { id: windowId } = await chrome.windows.getCurrent();
 const requestKey = `request-${windowId}`;
 const book = new JobBook({ windowId, getSites: () => sites, getPage: () => browser.evidence(), fromTrip: (said) => roam.run("search_request", said), onChange: () => renderJob() });
 
-const make = (tag, text, className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
-
 function renderJob() {
   const { job } = book;
   $("job").hidden = !job;
@@ -143,18 +295,20 @@ function renderJob() {
       return item;
     })
   );
+  const saveButton = (option) => {
+    const saved = job.saved.includes(option.number);
+    const button = Object.assign(make("button", saved ? "Saved" : "Save", "outline"), { type: "button", disabled: saved });
+    button.setAttribute("aria-label", `${saved ? "Saved" : "Save"} ${option.title}${saved ? "" : " to your trip"}`);
+    button.addEventListener("click", () => saveOption(option));
+    return button;
+  };
   $("job-options").replaceChildren(
-    ...job.options.map((option) => {
-      const words = document.createElement("div");
-      words.append(make("strong", option.title), make("small", [option.details, `${rupees(option.price)} ${option.basis.replace("_", " ")}`].filter(Boolean).join(" · ")));
-      const saved = job.saved.includes(option.number);
-      const button = Object.assign(make("button", saved ? "Saved" : "Save", "outline"), { type: "button", disabled: saved });
-      button.setAttribute("aria-label", `${saved ? "Saved" : "Save"} ${option.title}${saved ? "" : " to your trip"}`);
-      button.addEventListener("click", () => saveOption(option));
-      const item = document.createElement("li");
-      item.append(words, button);
-      return item;
-    })
+    ...job.kinds
+      .map((kind) => [kind, job.options.filter((option) => option.kind === kind)])
+      .filter(([, options]) => options.length)
+      .map(([kind, options]) =>
+        optionList(kind, options.map((option) => ({ ...option, details: [option.key.endsWith("-back") ? "Return" : "", option.details].filter(Boolean).join(" · ") })), { action: saveButton })
+      )
   );
   const { total, budget, left, picks } = compare(job);
   const summed = budget || picks.length > 1;
@@ -170,6 +324,7 @@ async function saveOption(option) {
   try {
     const { trip } = await book.save(option.number);
     $("job-note").textContent = `Saved to “${trip}” as found, not booked.`;
+    if (screen === "saved") showSaved();
     session?.tell(`The user saved option ${option.number} to their trip by pressing Save. It worked, so don't save it again. Reply with only a word or two.`);
   } catch (error) {
     $("job-note").textContent = error.message.replace(/ Ask the user to /, " Please ");
@@ -177,6 +332,7 @@ async function saveOption(option) {
 }
 
 async function begin(request) {
+  openScreen("ai");
   arrived = null;
   stop();
   $("job-note").textContent = "";
@@ -193,6 +349,7 @@ async function takeRequest() {
   await chrome.storage.session.remove(requestKey);
   if (!session) return begin(request);
   arrived = request;
+  openScreen("ai");
   renderJob();
 }
 chrome.storage.session.onChanged.addListener((changes) => {
@@ -233,6 +390,45 @@ function remindIfStuck(waiting) {
   }
 }
 
+// ---------- What's shown for the request in hand ----------
+
+let drawn = "";
+
+/** Puts options or a table under the answer. Options are only shown with prices that were really read. */
+function show(name, args, hands) {
+  const { id } = currentExchange(chat.lines);
+  const key = `${chatId}:${id}`;
+  let item;
+  if (name === "search_show_table") {
+    if (args.rows.some(({ cells }) => cells.length !== args.columns.length)) throw new VoiceError("Every row needs one cell for each column.");
+    item = { type: "table", ...args };
+  } else {
+    const pages = args.options.map(({ price }) => hands.pageWithPrice(price));
+    const unseen = args.options.filter((_, index) => pages[index] === null);
+    if (unseen.length) throw new VoiceError(`These prices aren’t on any page you read: ${unseen.map(({ price }) => price).join(", ")}. Read it again and copy them exactly.`);
+    item = { type: "options", kind: args.kind, heading: args.heading || "", options: args.options.map((option, index) => ({ ...option, url: pages[index] && shareableAddress(pages[index]) })) };
+  }
+  // A second call of the same sort replaces the first; different kinds sit together.
+  const others = shown.key === key ? shown.items.filter((old) => old.type !== item.type || old.kind !== item.kind || old.heading !== item.heading) : [];
+  shown = { key, items: [...others, item] };
+  render();
+  record();
+  return { shown: true };
+}
+
+function renderExchange() {
+  const { id, request, response } = currentExchange(chat.lines);
+  $("request").textContent = request;
+  $("request").hidden = !request;
+  $("response").textContent = response;
+  $("response").hidden = !response;
+  const items = shown.key === `${chatId}:${id}` ? shown.items : [];
+  const next = JSON.stringify(items);
+  if (next === drawn) return; // left alone, so a table stays where it was scrolled to
+  drawn = next;
+  $("shown").replaceChildren(...items.map(result));
+}
+
 // ---------- The chat ----------
 
 function render() {
@@ -248,12 +444,7 @@ function render() {
   renderJob();
   syncWake();
 
-  const list = $("lines");
-  const atEnd = list.parentElement.scrollHeight - list.parentElement.scrollTop - list.parentElement.clientHeight < 80;
-  list.replaceChildren(
-    ...chat.lines.map((line) => Object.assign(document.createElement("li"), { className: line.who, textContent: line.text }))
-  );
-  if (atEnd) list.parentElement.scrollTop = list.parentElement.scrollHeight;
+  renderExchange();
 }
 
 function showError(message) {
@@ -320,6 +511,7 @@ async function start() {
   stopWake = null;
   showError("");
   activity = "";
+  chatId = Date.now();
   browser = new RoamBrowser({
     windowId,
     getSites: () => sites,
@@ -360,6 +552,7 @@ async function start() {
             render();
           }
         }
+        if (name === "search_show_options" || name === "search_show_table") return show(name, parseBrowseCall(name, args), hands);
         if (name === "web_search") book.beforeSearch();
         return await hands.run(name, args);
       } finally {
@@ -372,6 +565,7 @@ async function start() {
     },
     onChange: (next) => {
       chat = next;
+      record();
       remindIfStuck(next.waiting);
       render();
     },
@@ -394,6 +588,7 @@ async function start() {
 const stop = () => session?.end();
 
 async function say(text) {
+  openScreen("ai");
   if (!session) await start();
   session?.say(text);
 }
@@ -401,6 +596,7 @@ async function say(text) {
 $("orb").addEventListener("click", () => (session ? stop() : talk()));
 $("stop").addEventListener("click", stop);
 $("how").addEventListener("click", showUse);
+$("mic-settings").addEventListener("click", askForMic);
 $("mic-allow").addEventListener("click", askForMic);
 $("text").addEventListener("input", () => session?.touch());
 $("type").addEventListener("submit", (event) => {
@@ -420,6 +616,7 @@ chrome.runtime.onMessage.addListener(async (message, sender) => {
   if (message?.roam === "mic-allowed") {
     wakeBlocked = false;
     renderWake();
+    if (screen === "settings") showSettings();
     // Pick the microphone up if a typed chat is already going.
     if (session) session.startMic();
     else {
@@ -433,12 +630,14 @@ chrome.runtime.onMessage.addListener(async (message, sender) => {
   else if (message?.roam === "user-acted") browser.paused = true;
 });
 
-const saved = await chrome.storage.local.get(["agreed", "sites", "asked", "terms", "wake"]);
+const saved = await chrome.storage.local.get(["agreed", "sites", "asked", "terms", "wake", "history", "keepHistory"]);
 // A site added since they agreed: ask again, with their earlier choices kept.
 const asked = saved.asked || ["ixigo", "makemytrip", "redbus"];
 const added = SITE_IDS.filter((id) => !asked.includes(id));
 agreed = saved.agreed === true && saved.terms === TERMS && !added.length;
 wakeOn = saved.wake === true;
+keepHistory = saved.keepHistory !== false;
+if (Array.isArray(saved.history)) history = saved.history;
 if (Array.isArray(saved.sites)) sites = SITE_IDS.filter((id) => saved.sites.includes(id) || added.includes(id));
 await book.load();
 render();

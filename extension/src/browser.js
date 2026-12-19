@@ -92,8 +92,16 @@ export class RoamBrowser {
     }
   }
 
-  remember(tabId, text) {
-    this.seen = [...this.seen, { tabId, text }].slice(-12);
+  async remember(tabId, text) {
+    const url = (await chrome.tabs.get(tabId).catch(() => null))?.url;
+    this.seen = [...this.seen, { tabId, text, url }].slice(-12);
+  }
+
+  /** The address of the latest page read that shows this price, or null. */
+  pageWithPrice(price) {
+    const wanted = String(Math.round(price));
+    const reading = this.seen.findLast(({ text }) => [...text.matchAll(/\d[\d,]*/g)].some(([number]) => number.replace(/,/g, "") === wanted));
+    return reading ? reading.url || "" : null;
   }
 
   /** What was really read in the tab in front, to check Gemini's notes against. */
@@ -125,7 +133,7 @@ export class RoamBrowser {
         await this.inPage(tabId, "settle", { most: prices ? 14000 : 4000, prices });
         await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: markPressable }).catch(() => {});
         const page = await this.inPage(tabId, "read", options);
-        this.remember(tabId, `${page.text}\n${page.cover || ""}`);
+        await this.remember(tabId, `${page.text}\n${page.cover || ""}`);
         return page;
       } catch (error) {
         if (attempt || this.stopped || this.paused || error.message === PRIVATE) throw error;
@@ -235,7 +243,7 @@ export class RoamBrowser {
 
   async scroll(tabId, args) {
     const result = await this.inPage(tabId, "scroll", args);
-    this.remember(tabId, result.newly_shown);
+    await this.remember(tabId, result.newly_shown);
     return result;
   }
 

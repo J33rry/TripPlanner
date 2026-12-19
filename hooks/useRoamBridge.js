@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
-import { buildRequest } from "@/lib/browse/handoff";
+import { buildRequest, findsOf } from "@/lib/browse/handoff";
 import { describeApp, describeTrip } from "@/lib/voice/context";
 import { parseCall, VoiceError } from "@/lib/voice/tools";
 import { findDay, toEdit, TRIP_EDITS } from "@/lib/voice/tripEdits";
@@ -59,8 +59,8 @@ export function useRoamBridge(app) {
   const getContext = useCallback(() => describeApp({ ...appRef.current, today: today() }), []);
 
   const run = useCallback(async (name, rawArgs, confirmed) => {
-    // Not one of Gemini's actions: the extension's checklist asks for the open trip's details.
-    const args = name === "search_request" ? rawArgs : parseCall(name, rawArgs);
+    // Not Gemini's actions: the extension asks for these itself.
+    const args = name === "search_request" || name === "saved_read" ? rawArgs : parseCall(name, rawArgs);
     /** Goes on only if the user has tapped Confirm for exactly this. */
     const ask = (key, question) => {
       if (!confirmed.includes(key)) throw new NeedsConfirm({ key, ...question });
@@ -105,6 +105,11 @@ export function useRoamBridge(app) {
     switch (name) {
       case "trip_read":
         return { state: getContext() };
+
+      case "saved_read": {
+        const { trip } = current();
+        return { title: trip?.tripTitle ?? null, finds: findsOf(trip) };
+      }
 
       case "trip_plan": {
         if (current().loading) throw new VoiceError("A trip is already being planned. Wait for it to finish.");

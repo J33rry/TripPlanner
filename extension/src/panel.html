@@ -8,71 +8,135 @@
   </head>
   <body>
     <header>
-      <h1>Roam</h1>
-      <button type="button" class="quiet" id="how">What Roam can do</button>
+      <h1 id="screen-title">Roam AI</h1>
     </header>
+    <button type="button" class="menu-toggle" id="menu-toggle" aria-label="Open menu" aria-haspopup="dialog" aria-expanded="false">
+      <span class="globe" aria-hidden="true"><canvas></canvas></span>
+    </button>
 
     <main>
-      <section class="status">
-        <button type="button" class="orb is-off" id="orb" aria-label="Talk to Roam">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg>
-        </button>
-        <div>
-          <p id="status" role="status">Tap the mic to talk</p>
-          <p id="activity" class="small"></p>
-        </div>
-        <button type="button" class="outline" id="stop" hidden>Stop</button>
-      </section>
+      <div class="screen" id="screen-ai">
+        <section class="status">
+          <button type="button" class="orb is-off" id="orb" aria-label="Talk to Roam">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg>
+          </button>
+          <div>
+            <p id="status" role="status">Tap the mic to talk</p>
+            <p id="activity" class="small"></p>
+          </div>
+          <button type="button" class="outline" id="stop" hidden>Stop</button>
+        </section>
 
-      <p id="error" class="error" role="alert" hidden></p>
-      <section id="confirm" class="notice" role="alertdialog" aria-labelledby="confirm-title" hidden>
-        <p><strong id="confirm-title"></strong></p>
-        <p class="small" id="confirm-detail"></p>
-        <div class="row">
-          <button type="button" class="outline" id="confirm-no">Cancel</button>
-          <button type="button" class="primary small-button danger" id="confirm-yes"></button>
+        <p id="error" class="error" role="alert" hidden></p>
+        <section id="confirm" class="notice" role="alertdialog" aria-labelledby="confirm-title" hidden>
+          <p><strong id="confirm-title"></strong></p>
+          <p class="small" id="confirm-detail"></p>
+          <div class="row">
+            <button type="button" class="outline" id="confirm-no">Cancel</button>
+            <button type="button" class="primary small-button danger" id="confirm-yes"></button>
+          </div>
+        </section>
+        <div id="undo" class="notice undo" hidden>
+          <span id="undo-note"></span>
+          <button type="button" class="outline" id="undo-button">Undo</button>
         </div>
-      </section>
-      <div id="undo" class="notice undo" hidden>
-        <span id="undo-note"></span>
-        <button type="button" class="outline" id="undo-button">Undo</button>
+        <div id="mic-help" class="notice" hidden>
+          <p>Roam can’t hear you yet. Allow the microphone once, or type below.</p>
+          <button type="button" class="outline" id="mic-allow">Allow microphone</button>
+        </div>
+
+        <section id="arrived" class="notice" role="alert" hidden>
+          <p>Roam sent a new search: <strong id="arrived-title"></strong></p>
+          <div class="row">
+            <button type="button" class="primary small-button" id="arrived-start">Start new search</button>
+            <button type="button" class="outline" id="arrived-skip">Keep this one</button>
+          </div>
+        </section>
+
+        <p id="request" hidden></p>
+        <p id="response" aria-live="polite" hidden></p>
+        <div id="shown"></div>
+
+        <section id="job" aria-labelledby="job-title" hidden>
+          <header>
+            <h2 id="job-title"></h2>
+            <button type="button" class="quiet" id="job-clear">Clear</button>
+          </header>
+          <ol id="job-steps"></ol>
+          <div id="job-options"></div>
+          <p id="job-total" class="small"></p>
+          <p id="job-note" class="small" role="status"></p>
+          <div class="row" id="job-resume">
+            <button type="button" class="primary small-button" id="job-continue">Continue</button>
+            <button type="button" class="outline" id="job-restart">Start again</button>
+          </div>
+        </section>
+
+        <section id="examples" aria-label="Things to ask">
+          <p class="small">Try asking</p>
+          <button type="button">Plan 4 relaxed days in Lisbon</button>
+          <button type="button">Find flights from Delhi to Goa on 23 January</button>
+          <button type="button">Compare flights and trains from Delhi to Jaipur tomorrow</button>
+          <button type="button">Find hotels in Goa from 23 to 27 January</button>
+        </section>
       </div>
-      <div id="mic-help" class="notice" hidden>
-        <p>Roam can’t hear you yet. Allow the microphone once, or type below.</p>
-        <button type="button" class="outline" id="mic-allow">Allow microphone</button>
+
+      <div class="screen" id="screen-saved" hidden>
+        <div class="heading">
+          <h2 id="saved-title">Saved items</h2>
+          <button type="button" class="quiet" id="saved-refresh">Refresh</button>
+        </div>
+        <p id="saved-note" class="small" role="status"></p>
+        <div id="saved-list"></div>
       </div>
 
-      <section id="arrived" class="notice" role="alert" hidden>
-        <p>Roam sent a new search: <strong id="arrived-title"></strong></p>
-        <div class="row">
-          <button type="button" class="primary small-button" id="arrived-start">Start new search</button>
-          <button type="button" class="outline" id="arrived-skip">Keep this one</button>
-        </div>
-      </section>
+      <div class="screen" id="screen-history" hidden>
+        <p id="history-note" class="small"></p>
+        <div id="history-list"></div>
+      </div>
 
-      <section id="job" aria-labelledby="job-title" hidden>
-        <header>
-          <h2 id="job-title"></h2>
-          <button type="button" class="quiet" id="job-clear">Clear</button>
-        </header>
-        <ol id="job-steps"></ol>
-        <ul id="job-options"></ul>
-        <p id="job-total" class="small"></p>
-        <p id="job-note" class="small" role="status"></p>
-        <div class="row" id="job-resume">
-          <button type="button" class="primary small-button" id="job-continue">Continue</button>
-          <button type="button" class="outline" id="job-restart">Start again</button>
-        </div>
-      </section>
-
-      <ol id="lines" aria-label="Conversation"></ol>
-      <section id="examples" aria-label="Things to ask">
-        <p class="small">Try asking</p>
-        <button type="button">Plan 4 relaxed days in Lisbon</button>
-        <button type="button">Move lunch to the end of day 2</button>
-        <button type="button">Find flights from Delhi to Goa on 23 January</button>
-        <button type="button">Show me AC sleeper buses from Delhi to Jaipur tomorrow</button>
-              </section>
+      <div class="screen" id="screen-settings" hidden>
+        <section class="group" aria-labelledby="set-look">
+          <h2 id="set-look">Appearance</h2>
+          <div class="setting">
+            <span id="theme-label">Theme</span>
+            <div class="choices" role="radiogroup" aria-labelledby="theme-label">
+              <label><input type="radio" name="theme" value="system" checked /><span>System</span></label>
+              <label><input type="radio" name="theme" value="light" /><span>Light</span></label>
+              <label><input type="radio" name="theme" value="dark" /><span>Dark</span></label>
+            </div>
+          </div>
+        </section>
+        <section class="group" aria-labelledby="set-voice">
+          <h2 id="set-voice">Voice</h2>
+          <label class="setting" id="wake-row" hidden>
+            <span>Start when I say “Hey Roam”<small id="wake-note"></small></span>
+            <input type="checkbox" id="wake" />
+          </label>
+          <div class="setting">
+            <span>Microphone<small id="mic-state"></small></span>
+            <button type="button" class="outline" id="mic-settings">Allow</button>
+          </div>
+        </section>
+        <section class="group" aria-labelledby="set-sites">
+          <h2 id="set-sites">Sites Roam may search</h2>
+          <div id="setting-sites"></div>
+        </section>
+        <section class="group" aria-labelledby="set-history">
+          <h2 id="set-history">History</h2>
+          <label class="setting">
+            <span>Keep chat history<small>Kept on this computer only.</small></span>
+            <input type="checkbox" id="keep-history" />
+          </label>
+          <div class="setting">
+            <span>Clear chat history</span>
+            <button type="button" class="outline" id="history-clear">Clear</button>
+          </div>
+        </section>
+        <section class="group">
+          <button type="button" class="setting" id="how">What Roam can do</button>
+        </section>
+      </div>
     </main>
 
     <footer>
@@ -83,11 +147,12 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4z" /></svg>
         </button>
       </form>
-      <label class="wake" id="wake-row" hidden>
-        <input type="checkbox" id="wake" />
-        <span>Start when I say “Hey Roam”<small id="wake-note"></small></span>
-      </label>
     </footer>
+
+    <dialog id="menu" aria-label="Menu">
+      <div class="drop" aria-hidden="true"><span class="globe"><canvas></canvas></span></div>
+      <nav><ul></ul></nav>
+    </dialog>
 
     <dialog id="use" aria-labelledby="use-title">
       <form method="dialog" id="use-form">

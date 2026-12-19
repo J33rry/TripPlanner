@@ -81,6 +81,16 @@ export class RoamApp {
     return answer.result.state;
   }
 
+  /** The open trip's saved results. Never opens or fronts Roam: null if it isn't open. */
+  async saved() {
+    const [tab] = await roamTabs(this.tabId);
+    if (!tab) return null;
+    this.tabId = tab.id;
+    const answer = await this.send(tab.id, { name: "saved_read", args: {}, confirmed: [] }, PEEK_MS);
+    if (!answer.ok) throw new VoiceError("Couldn’t read the saved items. Reload the Roam tab and try again.");
+    return answer.result;
+  }
+
   /** Does one action in Roam, opening it first if need be. */
   async run(name, args) {
     let [tab] = await roamTabs(this.tabId);

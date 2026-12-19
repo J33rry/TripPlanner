@@ -19,9 +19,18 @@ Ask it to plan, rework or edit a trip, open or save one, note an expense, show a
 - Deleting a trip or a day, or leaving an unsaved trip, needs a tap on **Confirm** in the panel.
 - **Undo** takes back its last change.
 - Right after reading a web page it won't change a trip until you say so, so a page can't tell it to.
-- Turn on **Hey Roam** at the bottom of the panel to start by voice while the panel is open.
+- Turn on **Hey Roam** in the panel’s Settings to start by voice while the panel is open.
 
 To use your live site: `ROAM_URL=https://your-site npm run build:extension`. The site needs this version of `app/api/voice/token`.
+
+## The panel
+
+Hover or tap the globe at the left edge to open the menu:
+
+- **AI**: your latest request, the reply, and any flight, train, bus or hotel cards and comparison tables.
+- **Saved items**: the results saved on the trip that's open in Roam.
+- **History**: earlier requests and replies, kept on this computer only.
+- **Settings**: light or dark, “Hey Roam”, the microphone, which sites Roam may search, and history.
 
 ## From Roam
 
@@ -36,7 +45,9 @@ With a trip open in Roam, press **Flights**, **Trains**, **Buses** or **Hotels**
 
 | File | What it does |
 | --- | --- |
-| `src/panel.js` | side panel, use dialog and the voice chat |
+| `src/panel.js` | side panel, its screens, use dialog and the voice chat |
+| `src/menu.js`, `src/globe.js` | the side menu and its globe |
+| `src/cards.js`, `../lib/browse/screen.js` | result cards, tables and history |
 | `src/browser.js` | opens and works tabs, only in the Roam group and on allowed sites |
 | `src/wake.js` | “Hey Roam” |
 | `../hooks/useRoamBridge.js` | runs trip actions in the Roam page |

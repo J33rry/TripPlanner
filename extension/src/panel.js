@@ -66,9 +66,9 @@ function openScreen(id) {
   document.querySelector("main").scrollTop = 0;
   menu.show(id);
   if (changed) $("screen-title").animate([{ opacity: 0 }, { opacity: 1 }], 380);
-  if (id === "saved") showSaved();
   if (id === "history") showHistory();
   if (id === "settings") showSettings();
+  if (id === "saved") return showSaved(); // resolves to what's shown
 }
 
 // ---------- Light or dark ----------
@@ -91,7 +91,10 @@ for (const choice of document.querySelectorAll('input[name="theme"]')) {
 // ---------- Saved items of the trip open in Roam ----------
 
 async function showSaved() {
-  const note = (text) => ($("saved-note").textContent = text);
+  const note = (text) => {
+    $("saved-note").textContent = text;
+    return { note: text };
+  };
   note("Looking in Roam…");
   try {
     const saved = await roam.saved();
@@ -105,9 +108,10 @@ async function showSaved() {
       const options = saved.finds.filter((find) => find.kind === kind);
       if (options.length) $("saved-list").append(optionList(kind, options));
     }
+    return { trip: saved.title, items: saved.finds.map(({ id, kind, title, details, price, basis }) => ({ id, kind, title, details, price, basis })) };
   } catch (error) {
     $("saved-list").replaceChildren();
-    note(error.message);
+    return note(error.message);
   }
 }
 $("saved-refresh").addEventListener("click", showSaved);
@@ -430,6 +434,54 @@ function renderExchange() {
   $("shown").replaceChildren(...items.map(result));
 }
 
+// ---------- What Roam can do to the panel ----------
+
+let heard = null; // the id of the latest request
+let pagedAt = 0; // when Roam last chose a page
+const PAGED_MS = 3000; // the words that asked for a page can arrive after it
+
+/** A new request is answered on the main screen, so that's where it takes the user. */
+function followRequest(lines) {
+  const { id, request } = currentExchange(lines);
+  if (!request || id === heard) return;
+  heard = id;
+  if (Date.now() - pagedAt > PAGED_MS) openScreen("ai");
+}
+
+async function panel(name, args) {
+  if (name === "panel_open") {
+    pagedAt = Date.now();
+    menu.close();
+    const contents = await openScreen(args.page);
+    const asked = args.page === "history" && { earlier_requests: history.slice(0, 10).map(({ request }) => request) };
+    return { shown: true, ...contents, ...asked };
+  }
+  if (name === "panel_settings") {
+    if (args.theme) {
+      applyTheme(args.theme);
+      await chrome.storage.local.set({ theme: args.theme });
+    }
+    if (args.keep_history !== undefined) {
+      keepHistory = args.keep_history;
+      await chrome.storage.local.set({ keepHistory });
+    }
+    if (screen === "settings") await showSettings();
+    return { done: true };
+  }
+  if (args.what === "search") {
+    if (!book.job) return { note: "There’s no search checklist." };
+    await book.keep(null);
+    render();
+    return { done: "Cleared the search checklist" };
+  }
+  if (!(await askUser({ title: "Clear chat history?", detail: "This can’t be undone.", action: "Clear" }))) {
+    throw new VoiceError("The user didn’t confirm, so nothing was cleared.");
+  }
+  await clearHistory();
+  if (screen === "history") showHistory();
+  return { done: "Cleared the chat history" };
+}
+
 // ---------- The chat ----------
 
 function render() {
@@ -516,6 +568,7 @@ async function start() {
   showError("");
   activity = "";
   chatId = Date.now();
+  heard = null;
   browser = new RoamBrowser({
     windowId,
     getSites: () => sites,
@@ -550,13 +603,16 @@ async function start() {
           activity = "Working in Roam";
           render();
           try {
-            return await roam.run(name, parseCall(name, args));
+            const result = await roam.run(name, parseCall(name, args));
+            if (screen === "saved") await showSaved();
+            return result;
           } finally {
             activity = "";
             render();
           }
         }
         if (name === "search_show_options" || name === "search_show_table") return show(name, parseBrowseCall(name, args), hands);
+        if (name.startsWith("panel_")) return await panel(name, parseBrowseCall(name, args));
         if (name === "web_search") book.beforeSearch();
         return await hands.run(name, args);
       } finally {
@@ -569,6 +625,7 @@ async function start() {
     },
     onChange: (next) => {
       chat = next;
+      followRequest(next.lines);
       record();
       remindIfStuck(next.waiting);
       render();

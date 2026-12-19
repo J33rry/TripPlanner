@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
-import { buildRequest, findsOf } from "@/lib/browse/handoff";
+import { buildRequest, findsOf, withoutFind } from "@/lib/browse/handoff";
 import { describeApp, describeTrip } from "@/lib/voice/context";
 import { parseCall, VoiceError } from "@/lib/voice/tools";
 import { findDay, toEdit, TRIP_EDITS } from "@/lib/voice/tripEdits";
@@ -138,6 +138,18 @@ export function useRoamBridge(app) {
           action: "Delete day",
         });
         return { done: `The user confirmed. ${edit("remove_day", args).done}` };
+      }
+
+      case "trip_remove_saved": {
+        const before = editableTrip();
+        const find = findsOf(before).find((item) => item.id === args.id);
+        if (!find) throw new VoiceError("No saved item has that id. Call panel_open with page saved for the ids.");
+        const after = withoutFind(before, find.id);
+        // Two removals can arrive together; the second must build on the first.
+        appRef.current = { ...current(), trip: after };
+        current().replaceTrip(after);
+        remember(before, after, `Removed ${find.title} from saved items`);
+        return { done: `Removed ${find.title} from saved items` };
       }
 
       case "trip_undo": {

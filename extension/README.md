@@ -32,6 +32,8 @@ Hover or tap the globe at the left edge to open the menu:
 - **History**: earlier requests and replies, kept on this computer only.
 - **Settings**: light or dark, “Hey Roam”, the microphone, which sites Roam may search, and history.
 
+You can also ask: Roam opens these pages, removes saved items, changes light or dark and history, and clears the search checklist. The main screen comes back when you next speak.
+
 ## From Roam
 
 With a trip open in Roam, press **Flights**, **Trains**, **Buses** or **Hotels**, type something like “find flights and a hotel under ₹25,000”, or ask the voice agent. The side panel opens with the trip's details and works through a checklist. Results you save appear on the trip as **Found, not booked**, and everyone on a shared trip can see them.

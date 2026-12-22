@@ -524,9 +524,6 @@ button.account-avatar:hover, .account-login:hover .account-avatar { background: 
 .error-banner.is-notice strong { color: var(--notice-ink); }
 .error-body { min-width: 0; }
 .error-body strong { display: block; font-weight: 500; }
-.error-body ul { margin: 6px 0 0; padding-left: 18px; color: var(--ink-2); font-size: 13px; }
-.error-body details { margin-top: 6px; color: var(--muted); font-size: 12px; }
-.error-body pre { max-height: 140px; overflow: auto; white-space: pre-wrap; font-size: 11px; }
 .error-actions { display: flex; gap: 8px; flex-shrink: 0; }
 
 /* ── Map ─────────────────────────────────────────────────────────────────── */

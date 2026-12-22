@@ -432,7 +432,7 @@ export default function TripMap({
         <button type="button" onClick={() => zoomBy(-1)} aria-label="Zoom out">−</button>
         <button type="button" onClick={refit} aria-label="Show the whole trip" title="Show the whole trip">⤢</button>
       </div>
-      {failed && <div className="map-notice">The map couldn’t load. Your itinerary is still here to edit.</div>}
+      {failed && <div className="map-notice">The map couldn’t load. Your trip is still here to edit.</div>}
       {!failed && loaded && !stops.length && (
         <div className="map-notice">Places you pick appear here.</div>
       )}

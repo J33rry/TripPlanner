@@ -3,7 +3,8 @@ import { RANGES } from "@/lib/adminData";
 import { logout } from "./actions";
 
 const ROUTES = [
-  ["generate", "/api/generate", "Plan & refine trips"],
+  ["suggest", "/api/suggest", "Recommend places"],
+  ["nearby", "/api/nearby", "Things nearby"],
   ["directions", "/api/directions", "Map routes"],
   ["maps_load", "/api/maps/load", "Trip map load check"],
   ["voice_token", "/api/voice/token", "Start voice chats"],
@@ -12,12 +13,14 @@ const ROUTES = [
 ];
 const CACHES = [
   ["directions", "Map routes", "/api/directions, per server process"],
-  ["places", "Google Places", "place grounding, per server process"],
+  ["places", "Google Places", "recommendations & things nearby, per server process"],
+  ["guides", "Travel guides", "kept for a week, in Redis when it’s set up"],
 ];
 const SERVICES = [
-  ["groq", "Groq", "guardrail, place extraction, generation"],
+  ["groq", "Groq", "guardrail, search plan, travel guide search, picks"],
   ["gemini", "Gemini", "voice chat tokens"],
   ["google_places", "Google Places", "text & nearby search"],
+  ["wikivoyage", "Wikivoyage", "See and Do lists"],
   ["google_routes", "Google Routes", "street routing"],
   ["osm", "OpenStreetMap", "fallback routing"],
 ];
@@ -133,7 +136,7 @@ export default function AdminDashboard({ admin, data }) {
   const apiTotal = ROUTES.reduce((sum, [key]) => sum + t(`api.${key}.requests`), 0);
   const cacheHits = CACHES.reduce((sum, [key]) => sum + t(`cache.${key}.hit`), 0);
   const cacheLookups = cacheHits + CACHES.reduce((sum, [key]) => sum + t(`cache.${key}.miss`), 0);
-  const plans = t("generate.create") + t("generate.refine");
+  const plans = t("generate.create");
   const lastLogin = admin.lastLoginAt
     ? new Date(admin.lastLoginAt).toLocaleString("en", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC"
     : "first sign-in";
@@ -178,7 +181,7 @@ export default function AdminDashboard({ admin, data }) {
         <Stat label="Trips saved" value={fmt(data.trips.total)} note={`${fmt(data.trips.new)} new in range`} />
         <Stat label="Shared · group trips" value={`${fmt(data.trips.shared)} · ${fmt(data.trips.group)}`} note="view-only links · with invitees" />
         <Stat label="Expenses logged" value={fmt(data.expenses)} note="all time" />
-        <Stat label="API requests" value={fmt(apiTotal)} note={`${fmt(plans)} plans & refinements`} />
+        <Stat label="API requests" value={fmt(apiTotal)} note={`${fmt(plans)} for a new trip`} />
         <Stat label="Cache hit rate" value={pct(cacheHits, cacheLookups)} note={`${fmt(cacheHits)} of ${fmt(cacheLookups)} lookups`} />
       </div>
 
@@ -266,14 +269,13 @@ export default function AdminDashboard({ admin, data }) {
         </Section>
       </div>
 
-      <Section title="Trip generation">
+      <Section title="Place recommendations">
         <div className="admin-stats is-compact">
-          <Stat label="New plans" value={fmt(t("generate.create"))} />
-          <Stat label="Refinements" value={fmt(t("generate.refine"))} />
+          <Stat label="New trips" value={fmt(plans)} />
           <Stat label="Succeeded" value={fmt(t("generate.succeeded"))} note={pct(t("generate.succeeded"), plans) + " of requests"} />
           <Stat label="Blocked by guardrail" value={fmt(t("generate.guardrail_rejected"))} />
-          <Stat label="Grounded in real places" value={fmt(t("generate.grounded"))} />
-          <Stat label="Generation tokens" value={fmt(t("generate.tokens"))} note="the itinerary call only" />
+          <Stat label="From maps and guides" value={fmt(t("generate.grounded"))} />
+          <Stat label="Tokens" value={fmt(t("generate.tokens"))} note="search plan and picks" />
           <Stat label="Routes via Google · OSM" value={`${fmt(t("directions.source.google"))} · ${fmt(t("directions.source.osm"))}`} />
         </div>
       </Section>

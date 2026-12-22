@@ -1,6 +1,6 @@
 # Roam for Chrome
 
-Roam's voice assistant. It plans and changes your trips in the Roam site, and searches ixigo, MakeMyTrip, redBus and Airbnb in tabs you can watch. It can't book, pay, sign in or fill in personal details.
+Roam's voice assistant. It changes your trips in the Roam site, and searches ixigo, MakeMyTrip, redBus and Airbnb in tabs you can watch. It can't book, pay, sign in or fill in personal details.
 
 ## Install
 
@@ -14,8 +14,9 @@ After changing the code, build again and press the reload arrow on `chrome://ext
 
 ## Your trips
 
-Ask it to plan, rework or edit a trip, open or save one, note an expense, show a day on the map or switch the theme. It works through your Roam tab, and opens one if there isn't any.
+Ask it to edit a trip, open or save one, note an expense, show a day on the map or switch the theme. It works through your Roam tab, and opens one if there isn't any.
 
+- New trips start on Roam's home page, where you pick the places yourself. The assistant can't do that yet.
 - Deleting a trip or a day, or leaving an unsaved trip, needs a tap on **Confirm** in the panel.
 - **Undo** takes back its last change.
 - Right after reading a web page it won't change a trip until you say so, so a page can't tell it to.
@@ -36,7 +37,7 @@ You can also ask: Roam opens these pages, removes saved items, changes light or 
 
 ## From Roam
 
-With a trip open in Roam, press **Flights**, **Trains**, **Buses** or **Hotels**, type something like “find flights and a hotel under ₹25,000”, or ask the voice agent. The side panel opens with the trip's details and works through a checklist. Results you save appear on the trip as **Found, not booked**, and everyone on a shared trip can see them.
+With a trip open in Roam, press **Flights**, **Trains**, **Buses** or **Hotels**, or ask the voice agent for something like “find flights and a hotel under ₹25,000”. The side panel opens with the trip's details and works through a checklist. Results you save appear on the trip as **Found, not booked**, and everyone on a shared trip can see them. Press **Mark as booked** there once you've booked one.
 
 - Chrome opens the side panel only after a click. Leave it open and the voice agent can send searches to it with no tap.
 - Only the Roam address the extension was built for can send searches.

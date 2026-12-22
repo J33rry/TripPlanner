@@ -9,7 +9,7 @@ export const metadata = {
   applicationName: "Roam",
   title: "Roam — Find your way somewhere wonderful",
   description:
-    "Plan a thoughtful trip with Roam. Explore destinations, shape an itinerary, and make the plan your own.",
+    "Plan a thoughtful trip with Roam. Pick places worth visiting, keep your bookings together, and find more to do nearby.",
   openGraph: {
     title: "Roam — Find your way somewhere wonderful",
     description:

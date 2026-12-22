@@ -33,9 +33,8 @@ function tripReducer(state, action) {
     case ACTIONS.SET_TRIP:
       return prepareTrip(action.payload);
 
-    // Marked so refining the trip with AI keeps the name the user chose.
     case ACTIONS.RENAME_TRIP:
-      return { ...state, tripTitle: action.payload.title, titleEdited: true };
+      return { ...state, tripTitle: action.payload.title };
 
     case ACTIONS.TOGGLE_ACTIVITY: {
       const { dayId, activityId } = action.payload;

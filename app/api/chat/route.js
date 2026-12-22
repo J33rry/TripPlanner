@@ -1,6 +1,6 @@
 import { CHAT_PROMPT, CHAT_SCHEMA, describeChat, MAX_MESSAGE, readAnswer, readChat } from "@/lib/chat";
 import { findPlaces } from "@/lib/findPlaces";
-import { askJson, hasAi, mainModel, SMALL_MODEL } from "@/lib/askAi";
+import { askChoice, askJson, hasAi, mainModel, SMALL_MODEL } from "@/lib/askAi";
 import { chatRefusal, classifyChat } from "@/lib/guardrails";
 import { count, instrument } from "@/lib/metrics";
 import { limitPlanning } from "@/lib/rateLimit";
@@ -38,7 +38,7 @@ async function handle(request) {
     answered.catch(() => {}); // awaited below, unless the message is turned down first
 
     const last = chat.history.findLast((entry) => entry.from === "roam")?.text;
-    const verdict = await classifyChat(askJson, { text: chat.message, last }, { signal });
+    const verdict = await classifyChat(askChoice, { text: chat.message, last }, { signal });
     if (!verdict.allowed) {
       console.info(`Chat rejected (${verdict.category}): ${verdict.rationale.slice(0, 160)}`);
       count("chat.guardrail_rejected");

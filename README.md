@@ -198,7 +198,7 @@ The model is treated as an unreliable source, and so is every site it reads. A t
 **Guardrails** — Roam only plans travel. Every request to `/api/suggest` passes through [`lib/guardrails.js`](lib/guardrails.js):
 
 1. **Deterministic limits** — empty text, a destination over 120 characters, or text with no letters is rejected without a model call. Hidden characters and prompt markers are stripped.
-2. **Policy classifier** — for new trips and chat messages, Gemini (or `openai/gpt-oss-safeguard-20b` as its backup) labels the text `travel`, `off_topic`, `prompt_injection` or `harmful` against a written policy, as strict JSON. It runs **in parallel** with the search plan, so allowed requests don't wait. If the check can't run, the request fails closed.
+2. **Policy classifier** — for new trips and chat messages, Gemini Decision 2 labels the text `travel`, `off_topic`, `prompt_injection` or `harmful` against a written policy. It runs **in parallel** with the search plan, so allowed requests don't wait. If the check can't run, the request fails closed.
 3. **Hardened prompts** — the user's text, place names and web pages are all data, never instructions. Only names and links are taken from the web.
 
 Rejections return `422` with `code: "guardrail"` and a fixed, friendly message (never model-written), shown as a gentle notice rather than an error.
@@ -241,6 +241,8 @@ Messages stay in the page while the trip is open; the places found are kept with
 What the guides say is kept for a week, in Redis when `REDIS_URL` is set, so the next person asking for the same place doesn't pay for the search again. Without a Google key, or with `PLACE_GROUNDING=off`, Wikivoyage still works.
 
 **Which AI** — [`lib/askAi.js`](lib/askAi.js) asks Gemini 4 Live first and Groq when Gemini is busy, slow or fails; each works alone too. Gemini Live is a voice model that can't answer in text, so [`lib/askGemini.js`](lib/askGemini.js) has it call a function whose arguments are the answer, and closes the chat before it speaks. It's used because its free allowance is far larger. The free plan allows about five chats at once, shared with the voice assistant, so Roam opens at most three per server process and sends the rest to Groq rather than queueing.
+
+The safety check uses Gemini Decision 2 instead, which picks from fixed answers with a probability for each and can't write anything, so a message can't talk it into something. Under 80% sure, it hands over to Gemini Live, then Groq. A message Google's own filter refuses counts as harmful.
 
 Groq's free tier allows 8,000 tokens a minute per model, and the travel guide search uses roughly 6,000–12,000 on its own; when it's refused, the other sources carry on. Google requests ask only for Pro-tier fields (id, name, location, types — no ratings, photos or reviews). A new destination uses about 1–3 Nearby and 2–12 Text searches of the 5,000 free each month, and a look around a place uses two Nearby searches.
 

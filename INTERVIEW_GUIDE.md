@@ -116,7 +116,7 @@ Functions:
 - `precheck(text)`: deterministic checks with no model call. Rejects empty input (400), more than 1,000 chars (400), and input with no Unicode letters (`/\p{L}/u`) as off_topic. Returns the trimmed text.
 - `POLICY`: the written policy, with definitions, criteria and examples for travel, off_topic, prompt_injection and harmful. Rule: if a message mixes travel with injection or harm, pick the bad category. If unsure between travel and off-topic, pick travel.
 - `VERDICT_SCHEMA`: strict JSON schema `{category (enum), rationale}`.
-- `classifyRequest(ask, {text}, {signal})`: `temperature 0`. `ask` is `askJson`, passed in so tests can stand in for it. If neither Gemini nor Groq can check, it throws and the request stops. User text is wrapped in `<<< >>>` markers as data. Throws if the category isn't recognised. Returns `{allowed, category, rationale}`.
+- `classifyRequest(ask, {text}, {signal})`: `temperature 0`. `ask` is `askChoice`, passed in so tests can stand in for it: **Gemini Decision 2**, a classifier that returns a probability per category in about 0.35 s and can't generate text, then Gemini Live and Groq if it fails or is under 80% sure. If nobody can check, it throws and the request stops. User text is wrapped in `<<< >>>` markers as data. Throws if the category isn't recognised. Returns `{allowed, category, rationale}`.
 - **Used by:** `app/api/suggest/route.js`.
 
 ### `lib/recommend.js` (pure, unit-tested)

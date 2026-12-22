@@ -19,7 +19,7 @@ const CACHES = [
 ];
 const SERVICES = [
   ["groq", "Groq", "backup for Gemini, travel guide search"],
-  ["gemini", "Gemini", "guardrail, search plan, picks, chat, voice chat tokens"],
+  ["gemini", "Gemini", "guardrail (Decision), search plan, picks and chat (Live), voice chat tokens"],
   ["google_places", "Google Places", "text & nearby search"],
   ["wikivoyage", "Wikivoyage", "See and Do lists"],
   ["google_routes", "Google Routes", "street routing"],

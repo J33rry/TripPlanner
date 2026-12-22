@@ -1,6 +1,6 @@
 import { cleanText } from "@/lib/cleanText";
 import { findPlaces } from "@/lib/findPlaces";
-import { askJson, hasAi, mainModel, SMALL_MODEL } from "@/lib/askAi";
+import { askChoice, askJson, hasAi, mainModel, SMALL_MODEL } from "@/lib/askAi";
 import { classifyRequest, GuardrailError, precheck, rejection } from "@/lib/guardrails";
 import { count, instrument } from "@/lib/metrics";
 import { limitPlanning } from "@/lib/rateLimit";
@@ -57,7 +57,7 @@ async function handle(request) {
 
     let verdict;
     try {
-      verdict = await classifyRequest(askJson, { text }, { signal });
+      verdict = await classifyRequest(askChoice, { text }, { signal });
     } catch (err) {
       if (err?.status === 429 || signal.aborted) throw err;
       console.error("Guardrail check failed:", err?.status ?? "", String(err?.message ?? err).slice(0, 200));

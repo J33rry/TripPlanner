@@ -39,6 +39,7 @@ export default function ItineraryView({
   onReorderDays,
   onTogglePackingItem,
   onMorePlaces,
+  nearby,
   children,
 }) {
   const sensors = useSensors(
@@ -96,6 +97,7 @@ export default function ItineraryView({
           </SortableContext>
         </DndContext>
 
+        {nearby}
         <PackingList items={trip.packingList} onToggle={readOnly ? null : onTogglePackingItem} />
         <TripTips tips={trip.tips} />
       </div>

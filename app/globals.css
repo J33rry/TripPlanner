@@ -647,6 +647,23 @@ button.account-avatar:hover, .account-login:hover .account-avatar { background: 
 .place-sources a:hover, .place-credit a:hover { color: var(--accent-ink); }
 .picker-done { position: sticky; bottom: 0; padding: 14px 0 10px; background: linear-gradient(to bottom, transparent, var(--panel) 35%); }
 .picker-done .dark-pill { width: 100%; }
+.nearby-card { margin: 14px 0; padding: 14px 18px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.nearby-card h2 { margin: 0; font-size: 16px; font-weight: 500; }
+.nearby-card h3 { margin: 14px 0 0; color: var(--ink-2); font-size: 13px; font-weight: 500; }
+.nearby-card p { margin: 4px 0 0; color: var(--ink-2); font-size: 14px; }
+.nearby-anchors { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.nearby-anchors .ghost-pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nearby-anchors .ghost-pill.is-active { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-ink); }
+.nearby-results { margin-top: 12px; }
+.nearby-results ul { margin: 0; padding: 0; list-style: none; }
+.nearby-results li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.nearby-results li:last-child { border-bottom: 0; }
+.nearby-results li > div { min-width: 0; overflow-wrap: anywhere; }
+.nearby-results li strong { display: block; font-size: 15px; font-weight: 500; }
+.nearby-results li small { display: block; color: var(--muted); font-size: 13px; }
+.nearby-results .place-sources { display: block; margin: 2px 0 0; padding: 0; }
+.nearby-results li .ghost-pill { flex: none; }
+.nearby-results li .ghost-pill:disabled { opacity: 0.6; }
 .finds-card { margin-bottom: 14px; padding: 14px 18px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); }
 .finds-card header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .finds-card h2 { margin: 0; font-size: 16px; font-weight: 500; }

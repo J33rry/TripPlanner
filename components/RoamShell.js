@@ -7,6 +7,7 @@ import DestinationGlobe from "./DestinationGlobe";
 import ErrorBanner from "./ErrorBanner";
 import ExpensesPanel from "./ExpensesPanel";
 import BookingsCard from "./BookingsCard";
+import NearbyCard from "./NearbyCard";
 import IntroSplash from "./IntroSplash";
 import ItineraryView from "./ItineraryView";
 import PlacePicker from "./PlacePicker";
@@ -953,6 +954,7 @@ export default function RoamShell({ children }) {
                       trip={trip}
                       onMorePlaces={!viewOnly && suggestionsOf(trip).length ? () => setPicking(true) : null}
                       readOnly={viewOnly}
+                      nearby={!viewOnly && <NearbyCard key={trip.tripId} trip={trip} onAdd={(place, nearId) => setTrip(addPlace(trip, place, { nearId }))} />}
                       images={images}
                       stopNumbers={stopNumbers}
                       activeDayId={activeDayId}

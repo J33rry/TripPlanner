@@ -434,7 +434,7 @@ export default function TripMap({
       </div>
       {failed && <div className="map-notice">The map couldn’t load. Your itinerary is still here to edit.</div>}
       {!failed && loaded && !stops.length && (
-        <div className="map-notice">This plan has no mapped places yet — ask Roam to refine it and they’ll appear here.</div>
+        <div className="map-notice">Places you pick appear here.</div>
       )}
       <div ref={legendRef} className={`map-legend${legendOpen ? " is-open" : ""}`}>
         <button
@@ -474,7 +474,7 @@ export default function TripMap({
                 <a href="https://routing.openstreetmap.de/about.html" target="_blank" rel="noreferrer">FOSSGIS</a> ·{" "}
               </>
             )}
-            Places and routes are AI suggestions
+            Places and routes are suggestions
           </p>
         </div>
       </div>

@@ -8,8 +8,14 @@ import { placeTitle, savedMeta } from "@/lib/tripDisplay";
 
 const RECENT_LIMIT = 5;
 
+const FIELDS = [
+  { key: "destination", label: "Where to?", placeholder: "City or country", max: 120 },
+  { key: "from", label: "Travelling from", placeholder: "Your city", max: 80 },
+  { key: "interests", label: "What do you like?", placeholder: "Optional", max: 300 },
+];
+
 export default function HomeScreen() {
-  const { view, loading, error, prompt, setPrompt, generateFromPrompt, cancel, clearError, retryLastRequest, savedTrips, images, deleteSaved, auth } = useRoam();
+  const { view, loading, error, draft, setDraft, findPlaces, cancel, clearError, retryLastRequest, savedTrips, images, deleteSaved, auth } = useRoam();
 
   return (
     <div className="home-ui" aria-hidden={view === "arriving"}>
@@ -52,29 +58,32 @@ export default function HomeScreen() {
         <ErrorBanner error={view === "globe" ? error : null} onRetry={retryLastRequest} onDismiss={clearError} />
         {loading && view === "globe" && (
           <p className="thinking-caption" role="status">
-            <SparkleIcon /> Sketching your trip{prompt ? ` — “${prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt}”` : ""}
+            <SparkleIcon /> Asking maps and travel guides about {draft.destination || "your destination"}…
           </p>
         )}
-        <form className={`trip-composer ${loading ? "is-loading" : ""}`} onSubmit={(event) => { event.preventDefault(); generateFromPrompt(prompt); }}>
+        <form className={`trip-composer ${loading ? "is-loading" : ""}`} onSubmit={(event) => { event.preventDefault(); findPlaces(draft); }}>
           <span className="composer-icon" aria-hidden="true"><SparkleIcon /></span>
-          <label className="sr-only" htmlFor="roam-prompt">Where would you like to go?</label>
-          <input
-            id="roam-prompt"
-            value={prompt}
-            maxLength={500}
-            onChange={(event) => {
-              setPrompt(event.target.value);
-              if (error?.code === "guardrail") clearError();
-            }}
-            placeholder="Where would you like to go?"
-            disabled={loading}
-            autoComplete="off"
-          />
+          {FIELDS.map(({ key, label, placeholder, max }) => (
+            <label key={key} className={`composer-field field-${key}`}>
+              <span>{label}</span>
+              <input
+                value={draft[key]}
+                maxLength={max}
+                onChange={(event) => {
+                  setDraft({ ...draft, [key]: event.target.value });
+                  if (error?.code === "guardrail") clearError();
+                }}
+                placeholder={placeholder}
+                disabled={loading}
+                autoComplete="off"
+              />
+            </label>
+          ))}
           {loading ? (
             <button type="button" className="dark-pill composer-submit" onClick={cancel}>Cancel</button>
           ) : (
-            <button type="submit" className="dark-pill composer-submit" disabled={!prompt.trim()} aria-label="Plan my trip">
-              <span className="submit-label">Plan my trip</span> <ArrowIcon />
+            <button type="submit" className="dark-pill composer-submit" disabled={!draft.destination.trim()}>
+              Find places <ArrowIcon />
             </button>
           )}
         </form>

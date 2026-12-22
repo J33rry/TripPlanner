@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { distanceKm, pathLengthKm } from "@/lib/geo";
+import { hasDays } from "@/lib/places";
 import { legModes, MODE_STYLES } from "@/lib/travelModes";
 
 const MAX_ROUTED_LEG_KM = 400;
@@ -45,9 +46,11 @@ function makeSegment(dayId, day, mode, coordinates) {
  * Splits each day into legs between consecutive mapped stops, gives each leg a
  * travel mode, and joins consecutive legs of the same mode into one segment.
  * A day that starts far from where the previous one ended (a travel day) also
- * gets the journey from there.
+ * gets the journey from there. Places that aren't sorted into days have no
+ * order to travel them in, so they get no legs.
  */
 export function planSegments(trip) {
+  if (!hasDays(trip)) return [];
   const segments = [];
   let lastStop = null;
   for (const day of trip?.stops || []) {

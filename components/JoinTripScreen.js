@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { tripHref, useRoam } from "./RoamShell";
 import { sessionJwt } from "@/lib/appwrite";
-import { dayCount, destinationLabel } from "@/lib/tripDisplay";
+import { tripSize, destinationLabel } from "@/lib/tripDisplay";
 
 /**
  * Overlay for /join/[inviteId]. A guest logs in (or signs up) and comes back
@@ -60,7 +60,7 @@ export default function JoinTripScreen({ inviteId, invite }) {
       <p className="join-eyebrow">{invite.ownerName ? `${invite.ownerName} invited you to plan` : "You’re invited to plan"}</p>
       <h1 id="join-title">{invite.title}</h1>
       <p>
-        {destinationLabel(invite.data)} · {dayCount(invite.data)} · {people}.{" "}
+        {destinationLabel(invite.data)} · {tripSize(invite.data)} · {people}.{" "}
         Join to change the plan together — everyone on the trip can edit it.
       </p>
       <div className="trip-missing-actions">

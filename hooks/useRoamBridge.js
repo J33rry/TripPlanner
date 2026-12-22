@@ -111,21 +111,15 @@ export function useRoamBridge(app) {
         return { title: trip?.tripTitle ?? null, finds: findsOf(trip) };
       }
 
-      case "trip_plan": {
-        if (current().loading) throw new VoiceError("A trip is already being planned. Wait for it to finish.");
+      // Trips are now built by picking places on screen, which the assistant can't do yet.
+      case "trip_plan":
         await mayLeave();
-        const result = await current().planTrip(args.request);
-        if (!result.success) throw new VoiceError(result.error);
-        return { done: "The new trip is open", trip: describeTrip(result.trip) };
-      }
+        current().goTo("/");
+        throw new VoiceError("New trips start on the Roam home page, which is open now: the user types where they’re going and picks places there. Tell them that.");
 
-      case "trip_rework": {
-        const before = editableTrip();
-        const result = await current().refineTrip(args.request);
-        if (!result.success) throw new VoiceError(result.error);
-        remember(before, result.trip, "Reworked the trip");
-        return { done: "The trip was changed", trip: describeTrip(result.trip) };
-      }
+      case "trip_rework":
+        openTrip();
+        throw new VoiceError("Roam no longer rewrites trips. The user can add places with More places on the trip. You can still move, reword or remove what’s there.");
 
       case "trip_remove_day": {
         const trip = editableTrip();

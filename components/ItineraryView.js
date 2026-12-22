@@ -18,6 +18,7 @@ import DayCard from "./DayCard";
 import PackingList from "./PackingList";
 import TripTips from "./TripTips";
 import ErrorBoundary from "./ErrorBoundary";
+import { hasDays } from "@/lib/places";
 
 export default function ItineraryView({
   trip,
@@ -37,6 +38,7 @@ export default function ItineraryView({
   onReorderActivities,
   onReorderDays,
   onTogglePackingItem,
+  onMorePlaces,
   children,
 }) {
   const sensors = useSensors(
@@ -74,6 +76,8 @@ export default function ItineraryView({
                 key={stop.id}
                 stop={stop}
                 readOnly={readOnly}
+                dated={hasDays(trip)}
+                onMorePlaces={onMorePlaces}
                 images={images}
                 stopNumbers={stopNumbers}
                 active={activeDayId === stop.id}

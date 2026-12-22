@@ -51,7 +51,7 @@ export default function ActivityCard({
     };
   }, [menuOpen]);
 
-  const meta = activity.location;
+  const meta = activity.location === activity.title ? "" : activity.location;
   const setRefs = (el) => {
     setNodeRef(el);
     rowRef.current = el;

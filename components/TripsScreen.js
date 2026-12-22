@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { tripHref, useRoam } from "./RoamShell";
 import { ChevronIcon, CloseIcon, SearchIcon } from "./icons";
-import { dayCount, destinationLabel, placeTitle } from "@/lib/tripDisplay";
+import { tripSize, destinationLabel, placeTitle } from "@/lib/tripDisplay";
 import { ownsTrip } from "@/lib/tripStore";
 
 const matches = (saved, query) => {
@@ -74,7 +74,7 @@ export default function TripsScreen() {
                     <span className="trip-card-text">
                       <strong>{saved.title}</strong>
                       {!mine && <span className="trip-card-badge">Shared with you</span>}
-                      <small>{destinationLabel(saved.data)} · {dayCount(saved.data)}</small>
+                      <small>{destinationLabel(saved.data)} · {tripSize(saved.data)}</small>
                     </span>
                     <span className="trip-card-chevron" aria-hidden="true"><ChevronIcon /></span>
                   </Link>

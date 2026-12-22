@@ -9,7 +9,7 @@ import ExpensesPanel from "./ExpensesPanel";
 import FindsCard from "./FindsCard";
 import IntroSplash from "./IntroSplash";
 import ItineraryView from "./ItineraryView";
-import RefineInput from "./RefineInput";
+import PlacePicker from "./PlacePicker";
 import TripMap from "./TripMap";
 import TripName from "./TripName";
 import Wordmark from "./Wordmark";
@@ -20,7 +20,7 @@ import ThemeToggle from "./ThemeToggle";
 import { BookmarkIcon, CheckIcon, EyeIcon, PlusIcon } from "./icons";
 import { useAuth } from "@/hooks/useAuth";
 import { routesFor, useDayRoutes } from "@/hooks/useDayRoutes";
-import { useGenerateTrip } from "@/hooks/useGenerateTrip";
+import { useSuggestPlaces } from "@/hooks/useSuggestPlaces";
 import { sessionJwt } from "@/lib/appwrite";
 import { usePlaceImages } from "@/hooks/usePlaceImages";
 import { useTripCollab } from "@/hooks/useTripCollab";
@@ -31,11 +31,11 @@ import { useTripSync } from "@/hooks/useTripSync";
 import { useRoamBridge } from "@/hooks/useRoamBridge";
 import { listExpenses } from "@/lib/expenseStore";
 import { formatMoney, netBalances } from "@/lib/splits";
-import { buildRequest, parsePriceSearch, withFind, withoutFind } from "@/lib/browse/handoff";
+import { buildRequest, withFind, withoutFind } from "@/lib/browse/handoff";
 import { DESTINATIONS, FLIGHT_ROUTES } from "@/lib/destinations";
 import { distanceKm, getTripCenter, getTripStops } from "@/lib/geo";
-import { dayCount, destinationLabel, placeTitle } from "@/lib/tripDisplay";
-import { keepProgress } from "@/lib/tripProgress";
+import { addPlace, findOnTrip, hasDays, newPlacesTrip, removePlace, suggestionsOf } from "@/lib/places";
+import { destinationLabel, placeTitle, tripSize } from "@/lib/tripDisplay";
 import {
   deleteTrip,
   importLegacyTrips,
@@ -69,6 +69,22 @@ function writePendingTrip(trip) {
   try {
     if (trip) sessionStorage.setItem(PENDING_KEY, JSON.stringify({ at: Date.now(), trip }));
     else sessionStorage.removeItem(PENDING_KEY);
+  } catch { }
+}
+
+const ORIGIN_KEY = "roam_travel_from";
+
+function readOrigin() {
+  try {
+    return localStorage.getItem(ORIGIN_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+function writeOrigin(from) {
+  try {
+    if (from) localStorage.setItem(ORIGIN_KEY, from);
   } catch { }
 }
 
@@ -107,7 +123,7 @@ function tripMarkers(savedTrips) {
       longitude: d.longitude,
       landmark: placeTitle(saved.data),
       cardTitle: saved.title,
-      cardText: `${destinationLabel(saved.data)} · ${dayCount(saved.data)}`,
+      cardText: `${destinationLabel(saved.data)} · ${tripSize(saved.data)}`,
       actionLabel: "Open trip",
     });
   }
@@ -178,7 +194,9 @@ export default function RoamShell({ children }) {
   const [openShareId, setOpenShareId] = useState(null);
   const viewOnly = openShareId != null;
   const openSaved = useMemo(() => savedTrips.find((item) => item.id === openSavedId) || null, [savedTrips, openSavedId]);
-  const [prompt, setPrompt] = useState("");
+  // What's typed on the home screen. Where they travel from is remembered in this browser.
+  const [draft, setDraft] = useState({ destination: "", from: "", interests: "" });
+  const [picking, setPicking] = useState(false); // the list of recommended places is open
   const [saveMessage, setSaveMessage] = useState("");
   const [activeDayId, setActiveDayId] = useState(null);
   const [hoveredStopId, setHoveredStopId] = useState(null);
@@ -241,6 +259,7 @@ export default function RoamShell({ children }) {
     clearConflict();
     setOpenSavedId(savedId);
     setPanelTab("itinerary");
+    setPicking(shareId == null && !hasDays(data) && !data.stops.some((stop) => stop.activities.length) && suggestionsOf(data).length > 0);
     setOpenShareId(shareId);
     arrivalRef.current = { globe: false, map: false, timer: null };
     setTrip(data);
@@ -270,24 +289,21 @@ export default function RoamShell({ children }) {
   const signedIn = auth.status === "user";
   const planningToken = useCallback(() => (signedIn ? sessionJwt().catch(() => null) : null), [signedIn]);
 
-  const { loading, error, generate, cancel, clearError } = useGenerateTrip(
-    useCallback((data) => {
-      if (viewRef.current === "trip" && tripRef.current) {
-        // A name the user picked outlives the AI's new one.
-        const { tripId, tripTitle, titleEdited } = tripRef.current;
-        const next = prepareTrip({ ...keepProgress(tripRef.current, data), tripId, ...(titleEdited && { tripTitle, titleEdited }) });
-        setTrip(next);
-        return next;
-      }
-      const opened = prepareTrip(data);
+  const { loading, error, suggest, cancel, clearError } = useSuggestPlaces(
+    useCallback((data, request) => {
+      const opened = prepareTrip(newPlacesTrip({ ...data, origin: request.from }));
       openTrip(opened);
       return opened;
-    }, [setTrip, openTrip]),
+    }, [openTrip]),
     planningToken
   );
 
   useEffect(() => {
-    const frame = window.requestAnimationFrame(() => setPendingTrip(readPendingTrip()));
+    const frame = window.requestAnimationFrame(() => {
+      setPendingTrip(readPendingTrip());
+      const from = readOrigin();
+      if (from) setDraft((current) => ({ ...current, from: current.from || from }));
+    });
     const arrival = arrivalRef.current;
     return () => {
       window.cancelAnimationFrame(frame);
@@ -329,34 +345,18 @@ export default function RoamShell({ children }) {
     return () => observer.disconnect();
   }, [view]);
 
-  const generateFromPrompt = (input) => {
-    const cleanInput = input.trim();
-    if (!cleanInput || loading) return;
-    lastRequestRef.current = { userInput: cleanInput };
-    setPrompt(cleanInput);
-    return generate(lastRequestRef.current);
-  };
-
-  const handleRefine = (refinement) => {
-    if (!trip) return;
-    const cleanTrip = {
-      ...trip,
-      tripId: undefined,
-      titleEdited: undefined,
-      finds: undefined,
-      packingList: trip.packingList?.map((item) => (typeof item === "object" ? item.text : item)),
-      stops: trip.stops.map((stop) => ({
-        ...stop,
-        id: undefined,
-        activities: stop.activities.map((activity) => ({ ...activity, id: undefined, completed: undefined, edited: undefined })),
-      })),
-    };
-    lastRequestRef.current = { existingTrip: cleanTrip, refinement };
-    return generate(lastRequestRef.current);
+  /** Looks up places to visit and opens a trip to pick them on. `from` is only kept with the trip. */
+  const findPlaces = ({ destination, from = "", interests = "" }) => {
+    const request = { destination: destination.trim(), from: from.trim(), interests: interests.trim() };
+    if (!request.destination || loading) return;
+    lastRequestRef.current = request;
+    setDraft(request);
+    writeOrigin(request.from);
+    return suggest(request);
   };
 
   const retryLastRequest = () => {
-    if (lastRequestRef.current) generate(lastRequestRef.current);
+    if (lastRequestRef.current) suggest(lastRequestRef.current);
   };
 
   const flashSaveMessage = (message) => {
@@ -499,7 +499,8 @@ export default function RoamShell({ children }) {
     if (openShareId != null) setClosedShareId(openShareId);
     setOpenShareId(null);
     setExpenseDraft(null);
-    setPrompt("");
+    setPicking(false);
+    setDraft((current) => ({ ...current, destination: "", interests: "" }));
     setView("globe");
   };
 
@@ -573,6 +574,7 @@ export default function RoamShell({ children }) {
   const images = usePlaceImages([
     placeTitle(trip),
     ...(trip?.stops.flatMap((day) => day.activities.map((activity) => activity.location)) || []),
+    ...suggestionsOf(trip).map((place) => place.name),
     ...savedTrips.map((saved) => placeTitle(saved.data)),
   ]);
 
@@ -593,7 +595,8 @@ export default function RoamShell({ children }) {
     } else {
       // From the login page the trip is planned on home, where its progress shows.
       if (isAuthScreen(screen)) router.push("/");
-      generateFromPrompt(marker.prompt);
+      const destination = marker.country && marker.country !== marker.name ? `${marker.name}, ${marker.country}` : marker.name;
+      findPlaces({ destination, from: draft.from });
     }
   };
 
@@ -607,7 +610,7 @@ export default function RoamShell({ children }) {
   // A trip the assistant asked for from another page is planned once home is showing.
   const queuedPlanRef = useRef(null);
   const planTrip = (request) => {
-    if (pathname === "/" && view === "globe") return generateFromPrompt(request);
+    if (pathname === "/" && view === "globe") return findPlaces(request);
     queuedPlanRef.current?.resolve({ success: false, error: "It was replaced by a newer request." });
     return new Promise((resolve) => {
       queuedPlanRef.current = { request, resolve };
@@ -618,7 +621,7 @@ export default function RoamShell({ children }) {
     const queued = queuedPlanRef.current;
     if (!queued || pathname !== "/" || view !== "globe" || openSavedId != null) return;
     queuedPlanRef.current = null;
-    queued.resolve(generateFromPrompt(queued.request) ?? { success: false, error: "The planner is busy. Try again in a moment." });
+    queued.resolve(findPlaces(queued.request) ?? { success: false, error: "The planner is busy. Try again in a moment." });
   });
 
   // Live prices come from the Chrome extension, which hands back what the user chose to keep.
@@ -643,13 +646,7 @@ export default function RoamShell({ children }) {
     if (request) searchPrices(request);
   };
   const searchKinds = (kinds) => searchFor({ kinds, request: `Find ${kinds.join(" and ")} for this trip` });
-  /** The box under a trip: live prices go to the extension, changes to the plan go to the planner. */
-  const handleAsk = (text) => {
-    const search = parsePriceSearch(text);
-    if (search) searchFor(search);
-    else handleRefine(text);
-    return Boolean(search);
-  };
+  const togglePlace = (place) => setTrip(findOnTrip(trip, place) ? removePlace(trip, place) : addPlace(trip, place));
 
   useRoamBridge({
     ready: auth.status !== "loading" && savedLoaded && introDone,
@@ -669,7 +666,6 @@ export default function RoamShell({ children }) {
       setTrip(next);
     },
     planTrip,
-    refineTrip: handleRefine,
     goTo,
     showPanel: (tab) => {
       setPanelTab(tab);
@@ -720,9 +716,9 @@ export default function RoamShell({ children }) {
     view,
     loading,
     error,
-    prompt,
-    setPrompt,
-    generateFromPrompt,
+    draft,
+    setDraft,
+    findPlaces,
     cancel,
     clearError,
     retryLastRequest,
@@ -883,7 +879,7 @@ export default function RoamShell({ children }) {
                     <TripName key={trip.tripId} title={trip.tripTitle} readOnly={viewOnly} onRename={renameTrip} />
                     <p className="hero-meta">
                       {trip.destination?.name && <>{destinationLabel(trip)} · </>}
-                      {dayCount(trip)}
+                      {tripSize(trip)}
                       {trip.totalBudgetEstimate && <> · {trip.totalBudgetEstimate}</>}
                     </p>
                   </div>
@@ -948,8 +944,11 @@ export default function RoamShell({ children }) {
                     className={`itinerary-wrap ${loading ? "is-refreshing" : ""}`}
                     aria-busy={loading}
                   >
-                    <ItineraryView
+                    {picking && !viewOnly ? (
+                      <PlacePicker trip={trip} images={images} onToggle={togglePlace} onDone={() => setPicking(false)} />
+                    ) : <ItineraryView
                       trip={trip}
+                      onMorePlaces={!viewOnly && suggestionsOf(trip).length ? () => setPicking(true) : null}
                       readOnly={viewOnly}
                       images={images}
                       stopNumbers={stopNumbers}
@@ -976,18 +975,16 @@ export default function RoamShell({ children }) {
                         onRetry={() => searchPrices(offer.request)}
                         onDismissOffer={dismissOffer}
                       />
-                    </ItineraryView>
+                    </ItineraryView>}
                   </div>
                 )}
               </div>
               <div className="panel-footer">
                 {viewOnly ? (
                   <p className="view-only-note"><EyeIcon /> Shared with you — view only</p>
-                ) : showExpenses ? null : (
-                  <RefineInput onRefine={handleAsk} loading={loading} error={error} />
-                )}
+                ) : null}
                 <p className="panel-disclaimer">
-                  {showExpenses ? "Everyone on the trip can add, edit and delete expenses." : "AI suggestions — check places, hours and prices before you go."}
+                  {showExpenses ? "Everyone on the trip can add, edit and delete expenses." : "Suggestions can be wrong — check places, hours and prices before you go."}
                 </p>
               </div>
             </aside>

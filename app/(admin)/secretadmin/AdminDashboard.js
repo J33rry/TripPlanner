@@ -18,8 +18,8 @@ const CACHES = [
   ["guides", "Travel guides", "kept for a week, in Redis when it’s set up"],
 ];
 const SERVICES = [
-  ["groq", "Groq", "guardrail, search plan, travel guide search, picks, chat"],
-  ["gemini", "Gemini", "voice chat tokens"],
+  ["groq", "Groq", "backup for Gemini, travel guide search"],
+  ["gemini", "Gemini", "guardrail, search plan, picks, chat, voice chat tokens"],
   ["google_places", "Google Places", "text & nearby search"],
   ["wikivoyage", "Wikivoyage", "See and Do lists"],
   ["google_routes", "Google Routes", "street routing"],

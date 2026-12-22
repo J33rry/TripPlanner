@@ -22,7 +22,7 @@ it answers with ids from a list of real places, so it can't invent one.
 
 ```
 input     where to, up to 5 places · travelling from · what you like
-model     groq · openai/gpt-oss-120b picks, gpt-oss-20b plans the search
+model     gemini 4 live · groq (gpt-oss) when it's busy
 pipeline  guardrail → plan search → maps + travel guides → merge → pick
 chat      “historic places” · “what about udaipur?” · “where can i eat near the fort?”
 edit      tick places · inline edit · drag to reorder · remove, all without ai
@@ -58,7 +58,7 @@ theme     light · dark · follows the system until you pick one
 
 ```bash
 npm install
-cp .env.example .env.local     # then add your GROQ_API_KEY
+cp .env.example .env.local     # then add your GEMINI_API_KEY and GROQ_API_KEY
 npm run dev                    # http://localhost:3000
 ```
 
@@ -68,12 +68,13 @@ The voice assistant lives in a Chrome extension, which finds places, edits your 
 
 | variable | required | purpose |
 | --- | --- | --- |
-| `GROQ_API_KEY` | yes | server-side access to Groq for recommending places and guardrails |
-| `GROQ_MODEL` | no | override the model that picks places — defaults to `openai/gpt-oss-120b` |
+| `GROQ_API_KEY` | one of these two | server key for Groq: the backup when Gemini is busy, and the web search for travel guides |
+| `GROQ_MODEL` | no | override the Groq model that picks places — defaults to `openai/gpt-oss-120b` |
 | `REDIS_URL` | in production | Redis that holds the [rate limits](#rate-limits), as `redis://…` or `rediss://…`; without it each server process counts in its own memory |
 | `TRUSTED_PROXIES` | no | how many of your proxies sit in front of the app, used to find a visitor's real address — default `1` |
-| `GEMINI_API_KEY` | for voice | server key for the extension's voice assistant (Gemini Live) |
-| `GEMINI_LIVE_MODEL` | no | override the voice model — defaults to `gemini-4-live` |
+| `GEMINI_API_KEY` | one of these two | server key for Gemini Live: finding places, the trip chat, guardrails, and the extension's voice assistant |
+| `GEMINI_PLANNING` | no | set to `off` to keep Gemini for voice and use Groq for everything else |
+| `GEMINI_LIVE_MODEL` | no | override the Gemini Live model — defaults to `gemini-4-live` |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | for the map | browser key for the Maps JavaScript API, which draws the trip map; without it trips open with a "map couldn't load" notice |
 | `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID` | no | a Google Cloud map ID for custom map styling — defaults to Google's `DEMO_MAP_ID` |
 | `GOOGLE_MAPS_API_KEY` | no | server key for Google Places API (New), used for [recommendations](#recommendations) and things nearby, and the Routes API, which draws map legs along streets on day-by-day trips; without it Roam recommends from Wikivoyage or the model's own knowledge, things nearby is off, and routes come from OpenStreetMap |
@@ -197,7 +198,7 @@ The model is treated as an unreliable source, and so is every site it reads. A t
 **Guardrails** — Roam only plans travel. Every request to `/api/suggest` passes through [`lib/guardrails.js`](lib/guardrails.js):
 
 1. **Deterministic limits** — empty text, a destination over 120 characters, or text with no letters is rejected without a model call. Hidden characters and prompt markers are stripped.
-2. **Policy classifier** — for new trips and chat messages, `openai/gpt-oss-safeguard-20b` labels the text `travel`, `off_topic`, `prompt_injection` or `harmful` against a written policy, as strict JSON. It runs **in parallel** with the search plan, so allowed requests don't wait. If the check can't run, the request fails closed.
+2. **Policy classifier** — for new trips and chat messages, Gemini (or `openai/gpt-oss-safeguard-20b` as its backup) labels the text `travel`, `off_topic`, `prompt_injection` or `harmful` against a written policy, as strict JSON. It runs **in parallel** with the search plan, so allowed requests don't wait. If the check can't run, the request fails closed.
 3. **Hardened prompts** — the user's text, place names and web pages are all data, never instructions. Only names and links are taken from the web.
 
 Rejections return `422` with `code: "guardrail"` and a fixed, friendly message (never model-written), shown as a gentle notice rather than an error.
@@ -221,13 +222,13 @@ The browser proves who's signed in with a short-lived Appwrite JWT; a missing or
 
 <a id="recommendations"></a>**Recommendations** — [`app/api/suggest/route.js`](app/api/suggest/route.js) runs the same steps in the same order every time, so a request's cost is known:
 
-1. **Plan the search** — `openai/gpt-oss-20b` turns each destination into up to three towns and three map searches ("waterfalls near Manali"); with several destinations, each gets fewer.
+1. **Plan the search** — one AI call turns each destination into up to three towns and three map searches ("waterfalls near Manali"); with several destinations, each gets fewer.
 2. **Run the tools at once** ([`lib/gatherPlaces.js`](lib/gatherPlaces.js)), within 13 seconds:
    - **Google Places**: popular sights around each town, and the map searches. No restaurants, hotels or shops.
    - **Wikivoyage**: the See and Do lists on each town's page, or its district pages for big cities. A free API, and no AI.
    - **One other travel guide**, found and opened by Groq's `browser_search` tool. Only names that are really on the opened page are kept ([`lib/guidePage.js`](lib/guidePage.js)). Tripadvisor and booking sites are left out. It costs the most, so it only runs for a new trip to one place; otherwise Google is asked for the top sights.
 3. **Merge** ([`lib/mergePlaces.js`](lib/mergePlaces.js)) — the same place from two sources becomes one entry crediting both, and places more sources name come first. Up to six that a guide names without a position are looked up on Google, or dropped.
-4. **Pick** — `openai/gpt-oss-120b` gets at most 45 places as a numbered list and returns up to 20 ids (36 for several destinations), each with a one-line reason. Names, positions and links come from the tools.
+4. **Pick** — a second call gets at most 45 places as a numbered list and returns up to 20 ids (36 for several destinations), each with a one-line reason. Names, positions and links come from the tools.
 
 **Trip chat** — [`app/api/chat/route.js`](app/api/chat/route.js) handles a message with one model call, or two when it looks places up:
 
@@ -238,6 +239,8 @@ The browser proves who's signed in with a short-lived Appwrite JWT; a missing or
 Messages stay in the page while the trip is open; the places found are kept with the trip, up to 100.
 
 What the guides say is kept for a week, in Redis when `REDIS_URL` is set, so the next person asking for the same place doesn't pay for the search again. Without a Google key, or with `PLACE_GROUNDING=off`, Wikivoyage still works.
+
+**Which AI** — [`lib/askAi.js`](lib/askAi.js) asks Gemini 4 Live first and Groq when Gemini is busy, slow or fails; each works alone too. Gemini Live is a voice model that can't answer in text, so [`lib/askGemini.js`](lib/askGemini.js) has it call a function whose arguments are the answer, and closes the chat before it speaks. It's used because its free allowance is far larger. The free plan allows about five chats at once, shared with the voice assistant, so Roam opens at most three per server process and sends the rest to Groq rather than queueing.
 
 Groq's free tier allows 8,000 tokens a minute per model, and the travel guide search uses roughly 6,000–12,000 on its own; when it's refused, the other sources carry on. Google requests ask only for Pro-tier fields (id, name, location, types — no ratings, photos or reviews). A new destination uses about 1–3 Nearby and 2–12 Text searches of the 5,000 free each month, and a look around a place uses two Nearby searches.
 
@@ -250,14 +253,15 @@ Groq's free tier allows 8,000 tokens a minute per model, and the travel guide se
 - Roam does not check opening hours or prices.
 - The web search can't be limited to chosen sites, so Roam leaves some out instead and always shows which guide it used.
 - Trips saved before map support have no coordinates, so they open on a world map.
-- Groq's free tier also allows 100 requests a day per model, shared by everyone using the key. A chat message uses one for the safety check and one or two more, so expect roughly 50–100 messages a day.
+- On Google's free plan, what people type may be used to improve its products. Roam says so where they type; a paid plan avoids it.
+- Groq's free tier allows 100 requests a day per model, so if Gemini stops working, the backup lasts for roughly 50–100 chat messages a day.
 - Small places often have no article or photo, and show an illustrated fallback instead.
 - With several destinations, the globe marks a saved trip at its first one, and live price searches ask which one you mean.
 - Saving and sharing need Appwrite to be configured; without it, trips can be planned but not kept. The trips page lists the 100 most recently updated trips.
 - Strict JSON-schema output is used for `openai/gpt-oss-*` models; other models fall back to JSON mode.
 - Results are not streamed — the thinking animation covers the wait.
 
-Apart from Google Maps Platform and Appwrite, the external services are free and need no key. None of them receive the Groq key. The routing service is community-run and best-effort, so the app falls back to straight-line routes and illustrated thumbnails when it or Wikipedia is down.
+Apart from Google Maps Platform and Appwrite, the external services are free and need no key. None of them receive the AI keys. The routing service is community-run and best-effort, so the app falls back to straight-line routes and illustrated thumbnails when it or Wikipedia is down.
 
 | service | used for | called from |
 | --- | --- | --- |

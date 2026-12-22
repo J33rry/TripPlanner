@@ -4,6 +4,7 @@ import Link from "next/link";
 import ErrorBanner from "./ErrorBanner";
 import { tripHref, useRoam } from "./RoamShell";
 import { ArrowIcon, CloseIcon, PlusIcon, SparkleIcon } from "./icons";
+import { AI_NOTE } from "@/lib/constants";
 import { joinNames } from "@/lib/places";
 import { MAX_DESTINATIONS } from "@/lib/recommend";
 import { placeTitle, savedMeta } from "@/lib/tripDisplay";
@@ -122,6 +123,7 @@ export default function HomeScreen() {
             </button>
           )}
         </form>
+        <p className="composer-note">{AI_NOTE}</p>
       </div>
     </div>
   );

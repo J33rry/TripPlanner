@@ -1,6 +1,6 @@
 import { CHAT_PROMPT, CHAT_SCHEMA, describeChat, MAX_MESSAGE, readAnswer, readChat } from "@/lib/chat";
 import { findPlaces } from "@/lib/findPlaces";
-import { askJson, groq, mainModel, SMALL_MODEL } from "@/lib/groqJson";
+import { askJson, hasAi, mainModel, SMALL_MODEL } from "@/lib/askAi";
 import { chatRefusal, classifyChat } from "@/lib/guardrails";
 import { count, instrument } from "@/lib/metrics";
 import { limitPlanning } from "@/lib/rateLimit";
@@ -24,7 +24,7 @@ function foundReply(found, title, asked) {
 async function handle(request) {
   const { signal } = request;
   try {
-    if (!process.env.GROQ_API_KEY) return fail(500, "GROQ_API_KEY is not configured on the server.");
+    if (!hasAi()) return fail(500, "Set GEMINI_API_KEY or GROQ_API_KEY on the server.");
     const chat = readChat(await request.json().catch(() => null));
     if (!chat.message) return fail(400, "Type a message first.");
     if (chat.message.length > MAX_MESSAGE) return fail(400, `Please keep messages under ${MAX_MESSAGE} characters.`);
@@ -38,7 +38,7 @@ async function handle(request) {
     answered.catch(() => {}); // awaited below, unless the message is turned down first
 
     const last = chat.history.findLast((entry) => entry.from === "roam")?.text;
-    const verdict = await classifyChat(groq, { text: chat.message, last }, { signal });
+    const verdict = await classifyChat(askJson, { text: chat.message, last }, { signal });
     if (!verdict.allowed) {
       console.info(`Chat rejected (${verdict.category}): ${verdict.rationale.slice(0, 160)}`);
       count("chat.guardrail_rejected");

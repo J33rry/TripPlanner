@@ -1,16 +1,16 @@
 import { cleanText } from "@/lib/cleanText";
 import { findPlaces } from "@/lib/findPlaces";
-import { askJson, groq, mainModel, SMALL_MODEL } from "@/lib/groqJson";
+import { askJson, hasAi, mainModel, SMALL_MODEL } from "@/lib/askAi";
 import { classifyRequest, GuardrailError, precheck, rejection } from "@/lib/guardrails";
 import { count, instrument } from "@/lib/metrics";
 import { limitPlanning } from "@/lib/rateLimit";
 import { MAX_DESTINATIONS, plainPlan, PLAN_PROMPT, PLAN_SCHEMA, readPlans } from "@/lib/recommend";
 
 // Recommends places to visit in one or more destinations; the user picks from
-// them. In a fixed order, so the cost of a request is known: a small model plans
+// them. In a fixed order, so the cost of a request is known: one AI call plans
 // what to look up, then lib/findPlaces.js looks it up and picks from it.
 
-const PLAN_MS = 8000;
+const PLAN_MS = 12_000;
 const MAX_DESTINATION = 120;
 const MAX_INTERESTS = 300;
 
@@ -35,7 +35,7 @@ const fail = (status, error, extra) => Response.json({ error, ...extra }, { stat
 
 async function handle(request) {
   try {
-    if (!process.env.GROQ_API_KEY) return fail(500, "GROQ_API_KEY is not configured on the server.");
+    if (!hasAi()) return fail(500, "Set GEMINI_API_KEY or GROQ_API_KEY on the server.");
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object") return fail(400, "Invalid JSON body.");
     count("generate.create");
@@ -57,7 +57,7 @@ async function handle(request) {
 
     let verdict;
     try {
-      verdict = await classifyRequest(groq, { text }, { signal });
+      verdict = await classifyRequest(askJson, { text }, { signal });
     } catch (err) {
       if (err?.status === 429 || signal.aborted) throw err;
       console.error("Guardrail check failed:", err?.status ?? "", String(err?.message ?? err).slice(0, 200));
@@ -85,7 +85,7 @@ async function handle(request) {
     if (request.signal.aborted) return new Response(null, { status: 499 });
     console.error("Suggest route error:", err?.status ?? "", String(err?.message ?? err).slice(0, 300));
     if (err?.status === 429) return fail(429, "Rate limit exceeded. Please wait a moment and try again.", { retryable: true });
-    if (err?.status === 401) return fail(401, "Invalid API key. Please check your GROQ_API_KEY.");
+    if (err?.status === 401) return fail(401, "Invalid API key. Please check the server’s AI keys.");
     return fail(500, "Something went wrong while looking for places. Please try again.", { retryable: true });
   }
 }

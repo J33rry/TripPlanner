@@ -34,7 +34,7 @@ Appwrite Function: onboarding-email (runs on Appwrite, not in Next.js)
 **Key architectural ideas to say out loud:**
 1. **The LLM is an unreliable source.** It never writes the trip. It plans a search, then picks **ids** from places that Google Maps and travel guides returned, so it can't invent one.
 2. **One persistent shell.** `RoamShell` is rendered by the root layout, so the globe never remounts when you navigate. Route pages are tiny and just choose which overlay to show.
-3. **Secrets stay on the server.** `GROQ_API_KEY`, `GOOGLE_MAPS_API_KEY` and `APPWRITE_SHARE_API_KEY` are only read in route handlers or `server-only` modules. Only `NEXT_PUBLIC_*` values reach the browser.
+3. **Secrets stay on the server.** `GEMINI_API_KEY`, `GROQ_API_KEY`, `GOOGLE_MAPS_API_KEY` and `APPWRITE_SHARE_API_KEY` are only read in route handlers or `server-only` modules. Only `NEXT_PUBLIC_*` values reach the browser.
 4. **Everything degrades gracefully.** No Google key means Wikivoyage alone and OSRM routing. One source failing costs only its own places. No Appwrite means you can plan but not save. Wikipedia down means illustrated fallbacks.
 
 ### Request lifecycle: "user types Goa and presses Find places"
@@ -53,7 +53,7 @@ Appwrite Function: onboarding-email (runs on Appwrite, not in Next.js)
 
 | File | What it is |
 |---|---|
-| `package.json` | Scripts: `dev`, `build`, `start`, `lint`, `setup:appwrite`, `deploy:onboarding`, `gen:land-mask`. Dependencies: Next 16, React 19, groq-sdk, zod 4, @dnd-kit, @googlemaps/js-api-loader, appwrite (browser SDK) and node-appwrite (server SDK). Dev dependencies d3-geo, topojson-client and world-atlas are only used by the land-mask generator script. |
+| `package.json` | Scripts: `dev`, `build`, `start`, `lint`, `setup:appwrite`, `deploy:onboarding`, `gen:land-mask`. Dependencies: Next 16, React 19, @google/genai, groq-sdk, zod 4, @dnd-kit, @googlemaps/js-api-loader, appwrite (browser SDK) and node-appwrite (server SDK). Dev dependencies d3-geo, topojson-client and world-atlas are only used by the land-mask generator script. |
 | `next.config.mjs` | Empty config, so all defaults apply. |
 | `jsconfig.json` | Path alias `@/*` → project root, so imports look like `@/lib/places`. |
 | `eslint.config.mjs`, `postcss.config.mjs` | Lint config, and Tailwind v4 via PostCSS. |
@@ -68,19 +68,19 @@ Appwrite Function: onboarding-email (runs on Appwrite, not in Next.js)
 ### `app/api/suggest/route.js`: the core AI endpoint
 **`POST(request)`.** Body: `{ destinations, interests? }` (1–5). Returns `{ success, data: { destinations, suggestions, missed } }`.
 
-1. `planSearch()`: `gpt-oss-20b` gives each destination up to 3 towns and 3 map searches (fewer when there are several). It has an 8 s limit; if it fails, the destinations are searched as typed.
+1. `planSearch()`: one AI call gives each destination up to 3 towns and 3 map searches (fewer when there are several). It has a 12 s limit; if it fails, the destinations are searched as typed.
 2. `classifyRequest()` runs alongside. If it fails → 503. This **fails closed**.
 3. `findPlaces()` (`lib/findPlaces.js`, shared with the chat): `gatherPlaces()` for each destination at once, `fitPools()` gives each a fair share of one 45-place list, and **one** pick call covers them all, so five destinations don't cost five times the tokens.
 4. If picking fails, the best places are returned without reasons. If a destination's tools found nothing, the model names well-known places there itself.
 
-`askJson()` (`lib/groqJson.js`) tries a second model when the first is busy, since each has its own allowance on Groq.
+`askJson()` (`lib/askAi.js`) asks Gemini 4 Live, then Groq's models in turn, since each has its own allowance. Gemini Live only speaks, so `lib/askGemini.js` makes it call a function with the answer as its arguments. *Why a voice model for JSON?* Its free allowance is far larger, and it answers in 1–3 seconds.
 
-**Why a fixed order of tools instead of an agent loop?** The cost and time of a request are known in advance, which matters with Groq's 8,000 tokens a minute, and there is less for a prompt injection to steer.
+**Why a fixed order of tools instead of an agent loop?** The cost and time of a request are known in advance, which matters on free allowances, and there is less for a prompt injection to steer.
 
 **Why ids?** The model can't misspell, move or invent a place it only refers to by number.
 
 ### `app/api/chat/route.js`: the trip chat
-**`POST(request)`.** Body: `{ message, history, destinations, places }`. One call to the small model fills in a flat form: destinations to look up, ids to show, add or remove, a place to look around, and a reply. If it wants places, `findPlaces()` runs.
+**`POST(request)`.** Body: `{ message, history, destinations, places }`. One AI call fills in a flat form: destinations to look up, ids to show, add or remove, a place to look around, and a reply. If it wants places, `findPlaces()` runs.
 - **Is it an agent?** It picks its own tools from what you say, but gets one round of them, not an open loop. That keeps each message at one or two calls.
 - **It can't edit the trip.** It returns ids, `readAnswer()` drops any that aren't real, and `applyAnswer()` in the page (`lib/tripChat.js`, pure and unit-tested) does the change and works out how to undo it.
 - **Lesson worth telling:** the form was nested at first, and the small model often left parts out, which failed Groq's schema check. Flattening it fixed that.
@@ -116,7 +116,7 @@ Functions:
 - `precheck(text)`: deterministic checks with no model call. Rejects empty input (400), more than 1,000 chars (400), and input with no Unicode letters (`/\p{L}/u`) as off_topic. Returns the trimmed text.
 - `POLICY`: the written policy, with definitions, criteria and examples for travel, off_topic, prompt_injection and harmful. Rule: if a message mixes travel with injection or harm, pick the bad category. If unsure between travel and off-topic, pick travel.
 - `VERDICT_SCHEMA`: strict JSON schema `{category (enum), rationale}`.
-- `classifyRequest(groq, {text}, {signal})`: `temperature 0`. User text is wrapped in `<<< >>>` markers as data. Throws if the category isn't recognised. Returns `{allowed, category, rationale}`.
+- `classifyRequest(ask, {text}, {signal})`: `temperature 0`. `ask` is `askJson`, passed in so tests can stand in for it. If neither Gemini nor Groq can check, it throws and the request stops. User text is wrapped in `<<< >>>` markers as data. Throws if the category isn't recognised. Returns `{allowed, category, rationale}`.
 - **Used by:** `app/api/suggest/route.js`.
 
 ### `lib/recommend.js` (pure, unit-tested)

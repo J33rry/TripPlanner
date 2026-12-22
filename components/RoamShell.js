@@ -37,6 +37,7 @@ import { useRoamBridge } from "@/hooks/useRoamBridge";
 import { listExpenses } from "@/lib/expenseStore";
 import { formatMoney, netBalances } from "@/lib/splits";
 import { buildRequest, withFind, withoutFind } from "@/lib/browse/handoff";
+import { AI_NOTE } from "@/lib/constants";
 import { DESTINATIONS, FLIGHT_ROUTES } from "@/lib/destinations";
 import { distanceKm, getTripCenter, getTripStops } from "@/lib/geo";
 import { addPlace, findOnTrip, hasDays, joinNames, newPlacesTrip, removePlace, suggestionsOf } from "@/lib/places";
@@ -1108,6 +1109,7 @@ export default function RoamShell({ children }) {
                 ) : null}
                 <p className="panel-disclaimer">
                   {showExpenses ? "Everyone on the trip can add, edit and delete expenses." : "Suggestions can be wrong — check places, hours and prices before you go."}
+                  {!viewOnly && !showExpenses && ` ${AI_NOTE}`}
                 </p>
               </div>
             </aside>

@@ -47,7 +47,7 @@ export function useTripCollab({ user, openSaved, openSavedId, syncing, persistTr
 
   const handleNewInviteLink = async () => {
     if (!openSaved) return;
-    const withTeam = openSaved.teamId ? openSaved : await enableCollaboration(openSaved, userId);
+    const withTeam = openSaved.teamId ? openSaved : await enableCollaboration(await persistTrip(), userId);
     rememberSaved(await createInviteLink(withTeam.id));
   };
 
@@ -71,7 +71,7 @@ export function useTripCollab({ user, openSaved, openSavedId, syncing, persistTr
   const handleSaveExpense = async (expense, rowId) => {
     let saved = openSaved;
     if (!saved.teamId) {
-      saved = await enableCollaboration(saved, userId);
+      saved = await enableCollaboration(await persistTrip(), userId); // saved first, so its newest tickets are handed over
       rememberSaved(saved);
     }
     tripExpenses.applySaved(await saveExpense({ tripId: saved.id, teamId: saved.teamId, userId, expense, rowId }));

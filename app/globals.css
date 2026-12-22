@@ -269,8 +269,8 @@ svg { flex-shrink: 0; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .field > span { color: var(--ink-2); font-size: 13px; }
-.field input, .field select, .split-value input { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; font-size: 15px; }
-.field input:focus, .field select:focus, .split-value input:focus { outline: 0; border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-glow); }
+.field input, .field select, .field textarea, .split-value input { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--field); color: var(--ink); font: inherit; font-size: 15px; }
+.field input:focus, .field select:focus, .field textarea:focus, .split-value input:focus { outline: 0; border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-glow); }
 .split-fieldset { margin: 0; padding: 0; border: 0; }
 .split-fieldset legend { margin-bottom: 8px; padding: 0; color: var(--ink-2); font-size: 13px; }
 .segmented { display: flex; gap: 2px; margin-bottom: 10px; padding: 3px; border-radius: 12px; background: var(--hover); }
@@ -288,6 +288,16 @@ svg { flex-shrink: 0; }
 .split-share { flex: 0 0 92px; color: var(--muted); font-size: 13px; text-align: right; }
 .split-status { margin: 8px 0 0; color: var(--rose); font-size: 13.5px; }
 .form-error { margin: 0; color: var(--rose); font-size: 13.5px; }
+.field textarea { height: auto; min-height: 76px; padding: 9px 12px; resize: vertical; }
+.booking-form .segmented { margin-bottom: 0; }
+.ticket-files { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.ticket-files > span, .ticket-files > small { color: var(--ink-2); font-size: 13px; }
+.ticket-files > small { color: var(--muted); }
+.ticket-files ul { width: 100%; margin: 0; padding: 0; list-style: none; }
+.ticket-files li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; font-size: 14px; overflow-wrap: anywhere; }
+.ticket-files li .icon-button { flex: none; width: 32px; height: 32px; }
+.file-pick { cursor: pointer; }
+.file-pick:focus-within { outline: 2px solid var(--accent-line); outline-offset: 2px; }
 .sheet-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .sheet-actions .share-stop { margin: 0 auto 0 0; }
 .sheet-actions .ghost-pill, .sheet-actions .dark-pill { height: 38px; padding: 0 16px; font-size: 14px; }
@@ -640,8 +650,11 @@ button.account-avatar:hover, .account-login:hover .account-avatar { background: 
 .finds-card { margin-bottom: 14px; padding: 14px 18px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); }
 .finds-card header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .finds-card h2 { margin: 0; font-size: 16px; font-weight: 500; }
+.finds-card h3 { margin: 14px 0 0; color: var(--ink-2); font-size: 13px; font-weight: 500; }
+.finds-card .add-booking { display: inline-flex; align-items: center; gap: 6px; align-self: center; }
+.finds-card .add-booking svg { width: 16px; height: 16px; }
 .finds-card small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
-.finds-card ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.finds-card ul { margin: 0; padding: 0; list-style: none; }
 .finds-card li { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .finds-card li > div:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .finds-card li strong { font-size: 15px; font-weight: 500; }
@@ -649,6 +662,10 @@ button.account-avatar:hover, .account-login:hover .account-avatar { background: 
 .finds-card li a { color: var(--accent-ink); font-size: 14px; }
 .finds-card .find-price { flex: none; text-align: right; }
 .finds-card li .icon-button { flex: none; width: 32px; height: 32px; margin: -6px -8px 0 -4px; }
+.finds-card .booking-cost { max-width: 40%; font-size: 14px; overflow-wrap: anywhere; }
+.finds-card .booking-notes { white-space: pre-line; }
+.booking-files { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.booking-files button, .mark-booked { padding: 2px 0; border: 0; background: none; color: var(--accent-ink); font-size: 14px; text-align: left; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .finds-search, .finds-offer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .finds-search span { margin-right: 4px; color: var(--ink-2); font-size: 14px; }
 .finds-offer p { flex-basis: 100%; margin: 0; color: var(--ink-2); font-size: 14px; }

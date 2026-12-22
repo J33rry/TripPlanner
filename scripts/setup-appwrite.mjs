@@ -1,10 +1,10 @@
-// Creates the database and tables Roam saves trips, expenses, admin accounts and usage metrics to. Safe to re-run.
+// Creates the database, tables and file bucket Roam saves trips, expenses, tickets, admin accounts and usage metrics to. Safe to re-run.
 //
-//   APPWRITE_API_KEY=<key with databases.read/write, tables.read/write, columns.read/write> npm run setup:appwrite
+//   APPWRITE_API_KEY=<key with databases.read/write, tables.read/write, columns.read/write, buckets.read/write> npm run setup:appwrite
 //
 // Reads NEXT_PUBLIC_APPWRITE_* from .env.local / .env when present.
 import { existsSync } from "node:fs";
-import { Client, Permission, Role, TablesDB, TablesDBIndexType } from "node-appwrite";
+import { Client, Permission, Role, Storage, TablesDB, TablesDBIndexType } from "node-appwrite";
 
 for (const file of [".env.local", ".env"]) {
   if (existsSync(file)) process.loadEnvFile(file);
@@ -17,6 +17,7 @@ const tableId = process.env.NEXT_PUBLIC_APPWRITE_TRIPS_TABLE_ID || "roam_trips";
 const expensesTableId = process.env.NEXT_PUBLIC_APPWRITE_EXPENSES_TABLE_ID || "roam_expenses";
 const adminsTableId = process.env.APPWRITE_ADMINS_TABLE_ID || "roam_admins";
 const metricsTableId = process.env.APPWRITE_METRICS_TABLE_ID || "roam_metrics";
+const ticketsBucketId = process.env.NEXT_PUBLIC_APPWRITE_TICKETS_BUCKET_ID || "roam_tickets";
 const apiKey = process.env.APPWRITE_API_KEY;
 
 if (!projectId || !apiKey) {
@@ -24,7 +25,9 @@ if (!projectId || !apiKey) {
   process.exit(1);
 }
 
-const tables = new TablesDB(new Client().setEndpoint(endpoint).setProject(projectId).setKey(apiKey));
+const client = new Client().setEndpoint(endpoint).setProject(projectId).setKey(apiKey);
+const tables = new TablesDB(client);
+const storage = new Storage(client);
 
 async function ensure(label, create) {
   try {
@@ -155,6 +158,19 @@ await ensure("metric column count", () => tables.createIntegerColumn({ ...metric
 await waitForColumn("day", metricsTableId);
 await ensure("metric index day", () =>
   tables.createIndex({ ...metrics, key: "day", type: TablesDBIndexType.Key, columns: ["day"] })
+);
+
+// Ticket files. Signed-in users may add them; each file is then open only to its
+// uploader, or to the trip's team. Keep the limits in step with lib/bookings.js.
+await ensure(`bucket "${ticketsBucketId}"`, () =>
+  storage.createBucket({
+    bucketId: ticketsBucketId,
+    name: "Roam tickets",
+    permissions: [Permission.create(Role.users())],
+    fileSecurity: true,
+    maximumFileSize: 10 * 1024 * 1024,
+    allowedFileExtensions: ["pdf", "jpg", "jpeg", "png", "webp"],
+  })
 );
 
 console.log("Appwrite is ready for Roam.");

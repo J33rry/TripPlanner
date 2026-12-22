@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import DestinationGlobe from "./DestinationGlobe";
 import ErrorBanner from "./ErrorBanner";
 import ExpensesPanel from "./ExpensesPanel";
-import FindsCard from "./FindsCard";
+import BookingsCard from "./BookingsCard";
 import IntroSplash from "./IntroSplash";
 import ItineraryView from "./ItineraryView";
 import PlacePicker from "./PlacePicker";
@@ -23,6 +23,7 @@ import { routesFor, useDayRoutes } from "@/hooks/useDayRoutes";
 import { useSuggestPlaces } from "@/hooks/useSuggestPlaces";
 import { sessionJwt } from "@/lib/appwrite";
 import { usePlaceImages } from "@/hooks/usePlaceImages";
+import { useBookings } from "@/hooks/useBookings";
 import { useTripCollab } from "@/hooks/useTripCollab";
 import { prepareTrip, useTripState } from "@/hooks/useTripState";
 import { useRoamExtension } from "@/hooks/useRoamExtension";
@@ -413,6 +414,8 @@ export default function RoamShell({ children }) {
   const handleStopSharing = async () => {
     if (openSavedId != null) rememberSaved(await unshareTrip(openSavedId));
   };
+
+  const { saveBooking, removeBooking, openFile } = useBookings({ tripRef, setTrip, userId, openSaved });
 
   // Who's on the open trip, what they've spent, and the handlers for both.
   const collab = useTripCollab({ user: auth.user, openSaved, openSavedId, syncing, persistTrip, rememberSaved, dropTrip });
@@ -966,9 +969,13 @@ export default function RoamShell({ children }) {
                       onReorderDays={reorderDays}
                       onTogglePackingItem={togglePackingItem}
                     >
-                      <FindsCard
+                      <BookingsCard
                         trip={trip}
                         readOnly={viewOnly}
+                        canAttach={syncing}
+                        onSaveBooking={saveBooking}
+                        onDeleteBooking={removeBooking}
+                        onOpenFile={openFile}
                         onSearch={searchKinds}
                         onRemove={(id) => setTrip(withoutFind(trip, id))}
                         offer={offer?.request.tripId === trip.tripId ? offer : null}

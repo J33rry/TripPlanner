@@ -14,7 +14,7 @@ After changing the code, build again and press the reload arrow on `chrome://ext
 
 ## Your trips
 
-Ask it for places to visit somewhere, pick from them by name, or ask what there is to do or eat near a place on your trip. It can also edit a trip, open or save one, note an expense, show a day on the map or switch the theme. It works through your Roam tab, and opens one if there isn't any.
+Ask it for places to visit in one city or several, for more by theme (“something historic”), pick from them by name, or ask what there is to do or eat near a place on your trip. It can also edit a trip, open or save one, note an expense, show a day on the map or switch the theme. It works through your Roam tab, and opens one if there isn't any.
 
 - It adds only the places you name. If a name fits two, it asks which.
 - It can't add bookings or ticket files; do that under **Travel and stays**. It's told each booking's kind, name and dates, never the reference, notes or files.

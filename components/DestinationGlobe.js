@@ -90,7 +90,7 @@ function ringBasis(ring, t) {
   return { u, v };
 }
 
-export default function DestinationGlobe({ destinations, routes = [], screen = "home", mode = "idle", target, hidden, intro, focusId, disabled, onSelect, onArrive }) {
+export default function DestinationGlobe({ destinations, routes = [], screen = "home", mode = "idle", target, hidden, intro, focusId, disabled, onSelect, onAdd, adding, onArrive }) {
   const wrapRef = useRef(null);
   const canvasRef = useRef(null);
   const markerRefs = useRef({});
@@ -692,8 +692,13 @@ export default function DestinationGlobe({ destinations, routes = [], screen = "
                       onFocus={() => open(destination.id)}
                       onClick={() => { setActiveId(null); onSelect(destination); }}
                     >
-                      {destination.actionLabel} <span aria-hidden="true">→</span>
+                      {destination.actionLabel} <span aria-hidden="true">{adding ? "+" : "→"}</span>
                     </button>
+                    {onAdd && !adding && (
+                      <button type="button" className="marker-add" disabled={disabled} onFocus={() => open(destination.id)} onClick={() => { setActiveId(null); onAdd(destination); }}>
+                        Add it and pick another
+                      </button>
+                    )}
                   </div>
                 </div>
               )}

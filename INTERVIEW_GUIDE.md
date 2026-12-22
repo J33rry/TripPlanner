@@ -18,10 +18,11 @@ app/(roam)/layout.js
      │                                              ├─ recommend.js (search plan, picks: prompts, schemas, checks)
      │                                              ├─ gatherPlaces.js → googlePlaces.js, travelGuides.js
      │                                              └─ mergePlaces.js + towns.js (one clean list)
+     ├─ useTripChat ────── POST /api/chat ─────► app/api/chat/route.js (chat.js, then findPlaces.js)
      ├─ NearbyCard ─────── POST /api/nearby ──────► app/api/nearby/route.js (Google only, no AI)
      ├─ useBookings ────── ticketStore.js ── Appwrite Storage (ticket files) ◄──┤
      ├─ useDayRoutes ──── POST /api/directions ──► app/api/directions/route.js (Google Routes → OSRM fallback)
-     ├─ usePlaceImages ── Wikipedia API (photos, called straight from the browser)
+     ├─ usePlaceImages, usePlaceFacts ── Wikipedia + Commons APIs (called straight from the browser)
      ├─ tripStore.js ──── Appwrite TablesDB (save/list/share/delete trips) ◄───┘
      ├─ DestinationGlobe (canvas globe)   TripMap (Google Maps)   ItineraryView (dnd-kit)
      └─ {children} = the page's overlay (HomeScreen / TripsScreen / AuthScreen / ...)
@@ -37,7 +38,7 @@ Appwrite Function: onboarding-email (runs on Appwrite, not in Next.js)
 4. **Everything degrades gracefully.** No Google key means Wikivoyage alone and OSRM routing. One source failing costs only its own places. No Appwrite means you can plan but not save. Wikipedia down means illustrated fallbacks.
 
 ### Request lifecycle: "user types Goa and presses Find places"
-1. `HomeScreen` form submits → `findPlaces({destination, from, interests})` (from `RoamShell` via context). `from` is remembered in localStorage and never sent to the AI.
+1. `HomeScreen` form submits → `findPlaces({destinations, from, interests})` (from `RoamShell` via context). `from` is remembered in localStorage and never sent to the AI.
 2. `useSuggestPlaces.suggest()` aborts any older request, bumps the request ID, and POSTs to `/api/suggest`.
 3. `route.js`: `precheck()` → rate limit → the guardrail classifier **in parallel** with the search plan.
 4. Guardrail says not travel → `422 {code:"guardrail"}`.
@@ -65,16 +66,24 @@ Appwrite Function: onboarding-email (runs on Appwrite, not in Next.js)
 ## 2. Server: API routes
 
 ### `app/api/suggest/route.js`: the core AI endpoint
-**`POST(request)`.** Body: `{ destination, interests? }`. Returns `{ success, data: { destination, suggestions } }`.
+**`POST(request)`.** Body: `{ destinations, interests? }` (1–5). Returns `{ success, data: { destinations, suggestions, missed } }`.
 
-1. `planSearch()`: `gpt-oss-20b` names up to 3 towns and 3 map searches. It has an 8 s limit; if it fails, the typed destination is searched as it is.
+1. `planSearch()`: `gpt-oss-20b` gives each destination up to 3 towns and 3 map searches (fewer when there are several). It has an 8 s limit; if it fails, the destinations are searched as typed.
 2. `classifyRequest()` runs alongside. If it fails → 503. This **fails closed**.
-3. `gatherPlaces()` → `{ center, pool }`.
-4. `recommend()`: the main model gets the pool as a numbered list and returns `{ id, why }`. If that call fails, the pool's best places are returned without reasons. If the pool is empty, the model names well-known places itself.
+3. `findPlaces()` (`lib/findPlaces.js`, shared with the chat): `gatherPlaces()` for each destination at once, `fitPools()` gives each a fair share of one 45-place list, and **one** pick call covers them all, so five destinations don't cost five times the tokens.
+4. If picking fails, the best places are returned without reasons. If a destination's tools found nothing, the model names well-known places there itself.
+
+`askJson()` (`lib/groqJson.js`) tries a second model when the first is busy, since each has its own allowance on Groq.
 
 **Why a fixed order of tools instead of an agent loop?** The cost and time of a request are known in advance, which matters with Groq's 8,000 tokens a minute, and there is less for a prompt injection to steer.
 
 **Why ids?** The model can't misspell, move or invent a place it only refers to by number.
+
+### `app/api/chat/route.js`: the trip chat
+**`POST(request)`.** Body: `{ message, history, destinations, places }`. One call to the small model fills in a flat form: destinations to look up, ids to show, add or remove, a place to look around, and a reply. If it wants places, `findPlaces()` runs.
+- **Is it an agent?** It picks its own tools from what you say, but gets one round of them, not an open loop. That keeps each message at one or two calls.
+- **It can't edit the trip.** It returns ids, `readAnswer()` drops any that aren't real, and `applyAnswer()` in the page (`lib/tripChat.js`, pure and unit-tested) does the change and works out how to undo it.
+- **Lesson worth telling:** the form was nested at first, and the small model often left parts out, which failed Groq's schema check. Flattening it fixed that.
 
 ### `app/api/nearby/route.js`
 **`POST(request)`.** Body: `{ latitude, longitude }`, or `{ name, town, near }` for a hotel. Two Google Nearby searches within 2 km, sights and food. A hotel found by name must share its name with the answer (`isSameStay`), because a map search always returns *something*.
@@ -259,7 +268,7 @@ A row holds `{title, data: JSON string of the trip, routes: JSON string, shareId
 
 ### `useSuggestPlaces(onSuccess, getToken)` ⭐ (likely to be asked about)
 State: `loading`, `error`. Refs: `controllerRef`, `requestIdRef`.
-- `suggest({destination, interests})`:
+- `suggest({destinations, interests})`:
   1. Aborts the previous controller and creates a new one.
   2. `id = ++requestIdRef.current`, and `stale()` checks it **after each await**. If a newer request started, the response is dropped.
   3. Not ok → `setError({message, code, retryable})`. Ok → `onSuccess(data, request)`.
@@ -369,6 +378,7 @@ State (main pieces):
 Functions:
 - `openTrip(data, savedId, shareId)`: resets the view, `setTrip`, and enters `"arriving"`. Goes straight to `"trip"` if there's no centre or reduced motion is on.
 - `handleGlobeArrived` and `handleMapReady` → `revealIfReady()`: shows the trip only when **both** the globe dive finished and the map tiles loaded. A 3.5 s fallback timer covers a map that never loads.
+- `useTripChat({onAnswer})`: keeps the chat's messages for the open trip; `onAnswer` applies an answer and shows what it found.
 - `useSuggestPlaces(onSuccess)`: makes a new trip from the suggestions and opens it.
 - Effect: loads saved trips when auth settles (`importLegacyTrips`, then `listTrips`), with a `cancelled` guard.
 - Effect: `ResizeObserver` on the panel → `insets` (the map needs to know how much space the panel covers).
@@ -403,12 +413,14 @@ Functions:
 - **`TripTips.js`**: `<details>` list.
 - **`PlacePicker.js`**: suggested places as checkboxes, with source links. Reads `trip.suggestions`, so reopening it costs nothing.
 - **`BookingsCard.js`** and **`BookingForm.js`**: booked, found but not booked, and live price buttons.
+- **`TripChat.js`**: the chat box and its messages, with Undo on ones that changed the trip.
+- **`MapPlaceCard.js`**: the card on a map pin. `usePlaceFacts` finds its photos and text **by position**, not just by name, and always shows the credit the licence asks for.
 - **`NearbyCard.js`**: looks around a place only when it's tapped, and remembers what it found while the trip is open.
 - **`ErrorBanner.js`**: message, Try again (if retryable) and Dismiss. Guardrail errors render as a softer `status` notice instead of an `alert`.
 - **`ErrorBoundary.js`**: class component (error boundaries still need classes): `getDerivedStateFromError`, `componentDidCatch` logging, and a reset button.
 
 ### Map and globe
-- **`TripMap.js`**: Google Maps.
+- **`TripMap.js`**: Google Maps. Places on offer are dots, and picked ones numbered pins. The hover card is a React **portal** inside a map marker, so it moves with the map; on small maps it docks along the bottom.
   - `loadGoogleMaps()`: `setOptions` once (global flag survives hot reload), then `importLibrary("maps")` and `importLibrary("marker")`.
   - `window.gm_authFailure` hook: shows "map couldn't load" if Google rejects the key.
   - The map is created at **the exact centre and zoom where the globe dive ended** (`zoomForGlobeRadius(arrivalRadius(...))`). Vector rendering, fractional zoom, colour scheme from the theme. **Changing theme rebuilds the map**, keeping the camera in `keptCamera`, because Google fixes the colour scheme at creation.

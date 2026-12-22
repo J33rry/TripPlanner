@@ -1,15 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { distanceKm } from "@/lib/geo";
 
 const API = "https://en.wikipedia.org/w/api.php";
 const BATCH_SIZE = 50;
+const MAX_APART_KM = 60; // parks and lakes are big, and pins on them vary
 const imageCache = new Map();
 
 async function fetchBatch(titles, signal) {
   const params = new URLSearchParams({
     action: "query",
-    prop: "pageimages",
+    prop: "pageimages|coordinates",
+    colimit: "max",
+    pilimit: "max",
     piprop: "thumbnail",
     pithumbsize: "320",
     redirects: "1",
@@ -28,14 +32,19 @@ async function fetchBatch(titles, signal) {
       if (current === step.from) resolve.set(original, step.to);
     }
   }
-  const thumbnails = new Map((query.pages || []).map((page) => [page.title, page.thumbnail?.source || null]));
+  const found = new Map((query.pages || []).map((page) => [page.title, page.thumbnail ? { src: page.thumbnail.source, at: page.coordinates?.[0] } : null]));
   for (const [original, finalTitle] of resolve) {
-    imageCache.set(original, thumbnails.get(finalTitle) ?? null);
+    imageCache.set(original, found.get(finalTitle) ?? null);
   }
 }
 
-export function usePlaceImages(titles) {
+/**
+ * Photos by Wikipedia title. An entry can be { title, latitude, longitude }:
+ * then an article about somewhere else of the same name doesn't count.
+ */
+export function usePlaceImages(entries) {
   const [, setVersion] = useState(0);
+  const titles = entries.map((entry) => (typeof entry === "string" ? entry : entry?.title));
   const key = [...new Set(titles.map((title) => title?.trim()).filter(Boolean))].join("|");
   const wanted = useMemo(() => (key ? key.split("|") : []), [key]);
 
@@ -53,5 +62,11 @@ export function usePlaceImages(titles) {
     return () => controller.abort();
   }, [wanted]);
 
-  return Object.fromEntries(wanted.map((title) => [title, imageCache.get(title) ?? null]));
+  const spots = new Map(entries.filter((entry) => entry?.latitude != null).map((entry) => [entry.title.trim(), entry]));
+  return Object.fromEntries(wanted.map((title) => {
+    const image = imageCache.get(title);
+    const spot = spots.get(title);
+    const elsewhere = image?.at && spot && distanceKm(spot, { latitude: image.at.lat, longitude: image.at.lon }) > MAX_APART_KM;
+    return [title, image && !elsewhere ? image.src : null];
+  }));
 }

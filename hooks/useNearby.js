@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { readPlace } from "@/lib/places";
+import { destinationsOf, readPlace } from "@/lib/places";
 
 const EMPTY = { tripId: null, anchor: null, foodFirst: false, found: {} };
 const read = (list) => (Array.isArray(list) ? list.map((place) => readPlace({ why: "", area: "", ...place })).filter(Boolean) : []);
@@ -21,7 +21,8 @@ export function useNearby(trip) {
 
   const tripId = trip?.tripId ?? null;
   const { anchor, foodFirst, found } = state.tripId === tripId ? state : EMPTY;
-  const destination = trip?.destination;
+  // A string, so that looking around doesn't start over on every edit.
+  const towns = JSON.stringify(destinationsOf(trip).map(({ name, latitude, longitude }) => ({ name, latitude, longitude })));
 
   const look = useCallback(async (next, { foodFirst: food = false } = {}) => {
     controllerRef.current?.abort();
@@ -44,7 +45,7 @@ export function useNearby(trip) {
       const response = await fetch("/api/nearby", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(latitude != null ? { latitude, longitude } : { name, town: destination?.name, near: destination }),
+        body: JSON.stringify(latitude != null ? { latitude, longitude } : { name, towns: JSON.parse(towns) }),
         signal: controller.signal,
       });
       const data = await response.json();
@@ -54,7 +55,7 @@ export function useNearby(trip) {
       if (error.name === "AbortError") return null;
       return keep({ error: "Couldn’t reach Roam. Check your connection and try again." });
     }
-  }, [tripId, found, destination]);
+  }, [tripId, found, towns]);
 
   return { anchor, foodFirst, result: anchor ? found[anchor.id] : undefined, look };
 }

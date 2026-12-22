@@ -4,6 +4,7 @@ import { logout } from "./actions";
 
 const ROUTES = [
   ["suggest", "/api/suggest", "Recommend places"],
+  ["chat", "/api/chat", "Trip chat"],
   ["nearby", "/api/nearby", "Things nearby"],
   ["directions", "/api/directions", "Map routes"],
   ["maps_load", "/api/maps/load", "Trip map load check"],
@@ -17,7 +18,7 @@ const CACHES = [
   ["guides", "Travel guides", "kept for a week, in Redis when it’s set up"],
 ];
 const SERVICES = [
-  ["groq", "Groq", "guardrail, search plan, travel guide search, picks"],
+  ["groq", "Groq", "guardrail, search plan, travel guide search, picks, chat"],
   ["gemini", "Gemini", "voice chat tokens"],
   ["google_places", "Google Places", "text & nearby search"],
   ["wikivoyage", "Wikivoyage", "See and Do lists"],

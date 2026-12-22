@@ -8,7 +8,7 @@ import { tripSize, destinationLabel, placeTitle } from "@/lib/tripDisplay";
 import { ownsTrip } from "@/lib/tripStore";
 
 const matches = (saved, query) => {
-  const haystack = [saved.title, saved.data.destination?.name, saved.data.destination?.country, saved.data.summary]
+  const haystack = [saved.title, destinationLabel(saved.data), saved.data.destination?.country, saved.data.summary]
     .filter(Boolean)
     .join(" ")
     .toLowerCase();

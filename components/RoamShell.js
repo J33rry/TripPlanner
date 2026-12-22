@@ -11,6 +11,7 @@ import NearbyCard from "./NearbyCard";
 import IntroSplash from "./IntroSplash";
 import ItineraryView from "./ItineraryView";
 import PlacePicker from "./PlacePicker";
+import TripChat from "./TripChat";
 import TripMap from "./TripMap";
 import TripName from "./TripName";
 import Wordmark from "./Wordmark";
@@ -26,6 +27,7 @@ import { sessionJwt } from "@/lib/appwrite";
 import { usePlaceImages } from "@/hooks/usePlaceImages";
 import { useBookings } from "@/hooks/useBookings";
 import { useNearby } from "@/hooks/useNearby";
+import { useTripChat } from "@/hooks/useTripChat";
 import { useTripCollab } from "@/hooks/useTripCollab";
 import { prepareTrip, useTripState } from "@/hooks/useTripState";
 import { useRoamExtension } from "@/hooks/useRoamExtension";
@@ -37,7 +39,9 @@ import { formatMoney, netBalances } from "@/lib/splits";
 import { buildRequest, withFind, withoutFind } from "@/lib/browse/handoff";
 import { DESTINATIONS, FLIGHT_ROUTES } from "@/lib/destinations";
 import { distanceKm, getTripCenter, getTripStops } from "@/lib/geo";
-import { addPlace, findOnTrip, hasDays, newPlacesTrip, removePlace, suggestionsOf } from "@/lib/places";
+import { addPlace, findOnTrip, hasDays, joinNames, newPlacesTrip, removePlace, suggestionsOf } from "@/lib/places";
+import { MAX_DESTINATIONS } from "@/lib/recommend";
+import { applyAnswer, undoAnswer } from "@/lib/tripChat";
 import { destinationLabel, placeTitle, tripSize } from "@/lib/tripDisplay";
 import {
   deleteTrip,
@@ -91,6 +95,21 @@ function writeOrigin(from) {
   } catch { }
 }
 
+/** Scrolls the trip panel, and only that, to one of its sections once it's drawn. */
+const scrollPanelTo = (id) =>
+  requestAnimationFrame(() => {
+    const section = document.getElementById(id);
+    const panel = section?.closest(".panel-scroll");
+    panel?.scrollTo({ top: panel.scrollTop + section.getBoundingClientRect().top - panel.getBoundingClientRect().top - 16, behavior: "smooth" });
+  });
+
+/** The list with one more destination, unless it's blank, there already or one too many. */
+function withDestination(list, name) {
+  const next = name.trim();
+  const known = list.some((item) => item.toLowerCase() === next.toLowerCase());
+  return next && !known && list.length < MAX_DESTINATIONS ? [...list, next] : list;
+}
+
 const AUTH_SCREENS = { "/login": "login", "/signup": "signup", "/reset-password": "login", "/auth/callback": "login" };
 
 /** Only same-site, non-auth paths, so `?next=` can't bounce people elsewhere or in circles. */
@@ -110,6 +129,9 @@ const SUGGESTION_MARKERS = DESTINATIONS.map((d) => ({
   cardText: d.note,
   actionLabel: "Plan a trip here",
 }));
+
+const ADD_MARKERS = SUGGESTION_MARKERS.map((marker) => ({ ...marker, actionLabel: "Add to this trip" }));
+const markerPlace = (marker) => (marker.country && marker.country !== marker.name ? `${marker.name}, ${marker.country}` : marker.name);
 
 function tripMarkers(savedTrips) {
   const byPlace = new Map();
@@ -198,8 +220,10 @@ export default function RoamShell({ children }) {
   const viewOnly = openShareId != null;
   const openSaved = useMemo(() => savedTrips.find((item) => item.id === openSavedId) || null, [savedTrips, openSavedId]);
   // What's typed on the home screen. Where they travel from is remembered in this browser.
-  const [draft, setDraft] = useState({ destination: "", from: "", interests: "" });
+  const [draft, setDraft] = useState({ destinations: [], destination: "", from: "", interests: "" });
   const [picking, setPicking] = useState(false); // the list of recommended places is open
+  const [pickView, setPickView] = useState(null); // the ones it's narrowed to: { dest } or { title, ids }
+  const [hoveredPlaceId, setHoveredPlaceId] = useState(null);
   const [saveMessage, setSaveMessage] = useState("");
   const [activeDayId, setActiveDayId] = useState(null);
   const [hoveredStopId, setHoveredStopId] = useState(null);
@@ -263,6 +287,8 @@ export default function RoamShell({ children }) {
     setOpenSavedId(savedId);
     setPanelTab("itinerary");
     setPicking(shareId == null && !hasDays(data) && !data.stops.some((stop) => stop.activities.length) && suggestionsOf(data).length > 0);
+    setPickView(null);
+    setHoveredPlaceId(null);
     setOpenShareId(shareId);
     arrivalRef.current = { globe: false, map: false, timer: null };
     setTrip(data);
@@ -292,10 +318,12 @@ export default function RoamShell({ children }) {
   const signedIn = auth.status === "user";
   const planningToken = useCallback(() => (signedIn ? sessionJwt().catch(() => null) : null), [signedIn]);
 
+  const sayRef = useRef(null);
   const { loading, error, suggest, cancel, clearError } = useSuggestPlaces(
     useCallback((data, request) => {
       const opened = prepareTrip(newPlacesTrip({ ...data, origin: request.from }));
       openTrip(opened);
+      if (data.missed?.length) sayRef.current?.(opened.tripId, `I couldn’t find anything for ${joinNames(data.missed.map((name) => `“${name}”`))}. Ask me here for another place.`);
       return opened;
     }, [openTrip]),
     planningToken
@@ -348,12 +376,17 @@ export default function RoamShell({ children }) {
     return () => observer.disconnect();
   }, [view]);
 
+  const addDestination = (name) => setDraft((current) => ({ ...current, destinations: withDestination(current.destinations, name), destination: current.destination.trim() === name.trim() ? "" : current.destination }));
+  const removeDestination = (name) => setDraft((current) => ({ ...current, destinations: current.destinations.filter((item) => item !== name) }));
+
   /** Looks up places to visit and opens a trip to pick them on. `from` is only kept with the trip. */
-  const findPlaces = ({ destination, from = "", interests = "" }) => {
-    const request = { destination: destination.trim(), from: from.trim(), interests: interests.trim() };
-    if (!request.destination || loading) return;
+  const findPlaces = ({ destinations = [], destination = "", from = "", interests = "" }) => {
+    const request = { destinations: withDestination(destinations, destination), from: from.trim(), interests: interests.trim() };
+    if (!request.destinations.length || loading) return;
     lastRequestRef.current = request;
-    setDraft(request);
+    // One goes back in its box, where it's easy to change.
+    const [only, ...others] = request.destinations;
+    setDraft({ ...request, ...(others.length ? { destination: "" } : { destinations: [], destination: only }) });
     writeOrigin(request.from);
     return suggest(request);
   };
@@ -506,7 +539,7 @@ export default function RoamShell({ children }) {
     setOpenShareId(null);
     setExpenseDraft(null);
     setPicking(false);
-    setDraft((current) => ({ ...current, destination: "", interests: "" }));
+    setDraft((current) => ({ ...current, destinations: [], destination: "", interests: "" }));
     setView("globe");
   };
 
@@ -579,13 +612,13 @@ export default function RoamShell({ children }) {
   }, [openSaved, userId, routesSettled, readyRouteKeys]);
   const images = usePlaceImages([
     placeTitle(trip),
-    ...(trip?.stops.flatMap((day) => day.activities.map((activity) => activity.location)) || []),
-    ...suggestionsOf(trip).map((place) => place.name),
+    ...(trip?.stops.flatMap((day) => day.activities.map((activity) => ({ title: activity.location, latitude: activity.latitude, longitude: activity.longitude }))) || []),
+    ...suggestionsOf(trip).map((place) => ({ title: place.name, latitude: place.latitude, longitude: place.longitude })),
     ...savedTrips.map((saved) => placeTitle(saved.data)),
   ]);
 
   const savedMarkers = useMemo(() => tripMarkers(savedTrips), [savedTrips]);
-  const markers = screen === "trips" ? savedMarkers : SUGGESTION_MARKERS;
+  const markers = screen === "trips" ? savedMarkers : draft.destinations.length ? ADD_MARKERS : SUGGESTION_MARKERS;
   const savedRoutes = useMemo(() => tripRoutes(savedMarkers), [savedMarkers]);
   const routes = screen === "trips" ? savedRoutes : FLIGHT_ROUTES;
   const markerIdBySaved = useMemo(() => {
@@ -601,10 +634,11 @@ export default function RoamShell({ children }) {
     } else {
       // From the login page the trip is planned on home, where its progress shows.
       if (isAuthScreen(screen)) router.push("/");
-      const destination = marker.country && marker.country !== marker.name ? `${marker.name}, ${marker.country}` : marker.name;
-      findPlaces({ destination, from: draft.from });
+      if (draft.destinations.length) addDestination(markerPlace(marker));
+      else findPlaces({ destination: markerPlace(marker), from: draft.from });
     }
   };
+  const choosingMore = screen !== "trips" && draft.destinations.length > 0;
 
   /** Leaves the open trip, if any, for `path`. */
   const goTo = (path) => {
@@ -652,8 +686,60 @@ export default function RoamShell({ children }) {
     const request = buildRequest(trip, details, { id: crypto.randomUUID(), today: new Date().toLocaleDateString("en-CA") });
     if (request) searchPrices(request);
   };
-  const searchKinds = (kinds) => searchFor({ kinds, request: `Find ${kinds.join(" and ")} for this trip` });
+  const searchKinds = (kinds, to) => searchFor({ kinds, to, request: `Find ${kinds.join(" and ")} for this trip` });
   const togglePlace = (place) => setTrip(findOnTrip(trip, place) ? removePlace(trip, place) : addPlace(trip, place));
+
+  // What there is to choose from right now, in the list and on the map.
+  const offered = useMemo(() => {
+    const all = suggestionsOf(trip);
+    if (!pickView) return all;
+    return pickView.ids ? pickView.ids.map((id) => all.find((place) => place.id === id)).filter(Boolean) : all.filter((place) => place.dest === pickView.dest);
+  }, [trip, pickView]);
+  const choosing = picking && !viewOnly && !showExpenses;
+  const mapPlaces = useMemo(() => (choosing ? offered.map((place) => ({ ...place, stopId: findOnTrip(trip, place)?.id })) : undefined), [choosing, offered, trip]);
+
+  const lookNearby = (anchor, options) => {
+    setPanelTab("itinerary");
+    setPicking(false);
+    const looking = nearby.look(anchor, options);
+    scrollPanelTo("things-nearby");
+    return looking;
+  };
+  const chat = useTripChat({
+    tripRef,
+    tripId: trip?.tripId,
+    shownIds: choosing && pickView ? offered.map((place) => place.id) : null,
+    getToken: planningToken,
+    onAnswer: (answer) => {
+      const before = tripRef.current;
+      const { trip: after, shown, undo } = applyAnswer(before, answer);
+      if (after !== before) {
+        tripRef.current = after; // something else can change the trip before the next render
+        setTrip(after);
+      }
+      const near = answer.near && suggestionsOf(after).find((place) => place.id === answer.near.id);
+      const stop = near ? findOnTrip(after, near) : after.stops.flatMap((day) => day.activities).find((activity) => activity.id === answer.near?.id && activity.latitude != null);
+      if (near || stop) {
+        const { latitude, longitude } = near || stop;
+        lookNearby({ id: stop?.id || near.id, name: near?.name || stop.title, activityId: stop?.id, latitude, longitude }, { foodFirst: answer.near.kind === "eat" });
+      } else if (shown.length) {
+        setPanelTab("itinerary");
+        setActiveDayId(null);
+        setSelectedStopId(null);
+        setPickView({ title: answer.title || "Found for you", ids: shown });
+        setPicking(true);
+        scrollPanelTo("picker-title");
+      }
+      return undo;
+    },
+  });
+  useEffect(() => {
+    sayRef.current = chat.say;
+  });
+  const undoChat = ({ id, undo }) => {
+    setTrip(undoAnswer(trip, undo));
+    chat.dropUndo(id);
+  };
 
   useRoamBridge({
     ready: auth.status !== "loading" && savedLoaded && introDone,
@@ -676,16 +762,14 @@ export default function RoamShell({ children }) {
     goTo,
     showPanel: (tab) => {
       setPanelTab(tab === "suggestions" ? "itinerary" : tab);
-      if (tab !== "expenses") setPicking(tab === "suggestions");
+      if (tab !== "expenses") {
+        setPicking(tab === "suggestions");
+        setPickView(null);
+      }
       if (tab === "expenses") collab.reloadMembers();
     },
-    lookNearby: (anchor, options) => {
-      setPanelTab("itinerary");
-      setPicking(false);
-      const looking = nearby.look(anchor, options);
-      requestAnimationFrame(() => document.getElementById("things-nearby")?.scrollIntoView({ block: "start", behavior: "smooth" }));
-      return looking;
-    },
+    lookNearby,
+    askChat: async (text) => ({ ...(await chat.send(text)), trip: tripRef.current }),
     showDay: (dayId) => {
       setPanelTab("itinerary");
       setSelectedStopId(null);
@@ -733,6 +817,8 @@ export default function RoamShell({ children }) {
     error,
     draft,
     setDraft,
+    addDestination,
+    removeDestination,
     findPlaces,
     cancel,
     clearError,
@@ -864,6 +950,10 @@ export default function RoamShell({ children }) {
                 insets={insets}
                 onReady={handleMapReady}
                 onStopSelect={selectStop}
+                places={mapPlaces}
+                hoveredPlaceId={hoveredPlaceId}
+                onHoverPlace={setHoveredPlaceId}
+                onTogglePlace={togglePlace}
               />
             </div>
           )}
@@ -879,6 +969,8 @@ export default function RoamShell({ children }) {
             focusId={globeFocusId}
             disabled={loading}
             onSelect={handleMarkerSelect}
+            adding={choosingMore}
+            onAdd={screen === "home" ? (marker) => addDestination(markerPlace(marker)) : null}
             onArrive={handleGlobeArrived}
           />
 
@@ -960,7 +1052,17 @@ export default function RoamShell({ children }) {
                     aria-busy={loading}
                   >
                     {picking && !viewOnly ? (
-                      <PlacePicker trip={trip} images={images} onToggle={togglePlace} onDone={() => setPicking(false)} />
+                      <PlacePicker
+                        trip={trip}
+                        places={offered}
+                        view={pickView}
+                        images={images}
+                        hoveredId={hoveredPlaceId}
+                        onView={setPickView}
+                        onHover={setHoveredPlaceId}
+                        onToggle={togglePlace}
+                        onDone={() => { setPicking(false); setPickView(null); setHoveredPlaceId(null); }}
+                      />
                     ) : <ItineraryView
                       trip={trip}
                       onMorePlaces={!viewOnly && suggestionsOf(trip).length ? () => setPicking(true) : null}
@@ -1000,6 +1102,7 @@ export default function RoamShell({ children }) {
                 )}
               </div>
               <div className="panel-footer">
+                {!viewOnly && !showExpenses && <TripChat key={trip.tripId} messages={chat.messages} sending={chat.sending} onSend={chat.send} onUndo={undoChat} />}
                 {viewOnly ? (
                   <p className="view-only-note"><EyeIcon /> Shared with you — view only</p>
                 ) : null}

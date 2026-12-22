@@ -19,7 +19,7 @@ const context = {
     signedIn: true,
     openTrip: {
       title: "Goa break",
-      destination: "Goa, India",
+      destinations: ["Goa, India"],
       access: "can edit",
       saved: "saves automatically",
       currency: "INR",
@@ -38,14 +38,17 @@ const context = {
 
 // [what's said, the actions that would be right, arguments that must match]
 const CASES = [
-  ["Find places to visit in Lisbon", ["trip_plan"]],
+  ["Find places to visit in Lisbon", ["trip_plan", "trip_find_places"]],
   ["I'm going to Kyoto from Mumbai with my parents, we like temples", ["trip_plan"], { from: "Mumbai" }],
   ["Manali ka 5 din ka trip banao", ["trip_plan"]],
+  ["Plan a new trip to Jaipur, Udaipur and Jodhpur", ["trip_plan"]],
+  ["Show me historic places in Goa", ["trip_find_places"]],
+  ["Hampi mein kya dekhne layak hai? Isi trip mein dikhao", ["trip_find_places"]],
   ["Add Dudhsagar Falls and Fontainhas", ["trip_add_places"]],
   ["Chapora Fort bhi add kar do", ["trip_add_places"]],
-  ["What can I eat near the basilica?", ["trip_nearby"], { kind: "eat" }],
-  ["Add a seafood dinner near Baga beach", ["trip_nearby"], { kind: "eat" }],
-  ["Anything else to see around Palolem?", ["trip_nearby"]],
+  ["What can I eat near the basilica?", ["trip_find_places"], { kind: "eat" }],
+  ["Add a seafood dinner near Baga beach", ["trip_find_places"], { kind: "eat" }],
+  ["Anything else to see around Palolem?", ["trip_find_places"]],
   ["Show me the suggested places again", ["app_show"], { place: "suggestions" }],
   ["Make the whole trip cheaper", []],
   ["Move lunch to the end of day 2", ["trip_edit_activity"], { change: "move", day: 2 }],

@@ -5,7 +5,7 @@ import { useCallback, useRef, useState } from "react";
 const CANCELLED = { success: false, error: "It was cancelled." };
 
 /**
- * Asks Roam what to see at a destination. `suggest({ destination, interests })`
+ * Asks Roam what to see at one or more destinations. `suggest({ destinations, interests })`
  * resolves to `{ success: true, trip }` (what `onSuccess(data, request)`
  * returned) or `{ success: false, error }`, for callers that wait.
  * `getToken()` resolves to the signed-in account's token, or null for a guest,
@@ -38,7 +38,7 @@ export function useSuggestPlaces(onSuccess, getToken) {
         const response = await fetch("/api/suggest", {
           method: "POST",
           headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
-          body: JSON.stringify({ destination: request.destination, interests: request.interests || undefined }),
+          body: JSON.stringify({ destinations: request.destinations, interests: request.interests || undefined }),
           signal: controller.signal,
         });
         const result = await response.json();

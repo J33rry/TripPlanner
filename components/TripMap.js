@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { importLibrary, setOptions } from "@googlemaps/js-api-loader";
 import { useTheme } from "@/hooks/useTheme";
 import { arrivalRadius } from "@/lib/globeGeometry";
 import { cameraForPoints, centerWithPadding, easeOutCubic, flightPath, zoomForGlobeRadius } from "@/lib/mapCamera";
 import { MODE_STYLES, TRAVEL_MODES } from "@/lib/travelModes";
 import { CloseIcon, ListIcon, MODE_ICONS } from "./icons";
+import MapPlaceCard from "./MapPlaceCard";
 
 const API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
 const MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID || "DEMO_MAP_ID";
@@ -15,6 +17,12 @@ const REFIT_MS = 1100;
 const FIT_MAX_ZOOM = 16.5;
 const STOP_ZOOM = 15.5;
 const CITY_ZOOM = 12;
+const CARD_OPEN_MS = 140; // so pins passing under a still pointer don't open theirs
+const CARD_CLOSE_MS = 240; // time to move from the pin to its card
+const CARD_WIDTH = 300;
+const CARD_HEIGHT = 380; // roughly; it only decides which side of the pin has room
+const DOCK_BELOW_PX = 480; // on narrower or shorter maps the card sits along the bottom instead
+const NO_PLACES = [];
 const MAP_BACKGROUND = { light: "#f3f1ec", dark: "#1d1e23" };
 
 function loadGoogleMaps() {
@@ -132,6 +140,10 @@ export default function TripMap({
   insets,
   onReady,
   onStopSelect,
+  places = NO_PLACES, // recommended places to choose from: { ...suggestion, stopId } with the stop it already is, if any
+  hoveredPlaceId,
+  onHoverPlace,
+  onTogglePlace,
 }) {
   const frameRef = useRef(null);
   const containerRef = useRef(null);
@@ -153,10 +165,81 @@ export default function TripMap({
   const hasRevealed = useRef(false);
   const lastFitKey = useRef("");
 
-  const live = useRef({ onReady, onStopSelect });
+  // The card about the place under the pointer: { id, below, shift, docked }.
+  const [card, setCard] = useState(null);
+  const [cardHost] = useState(() => (typeof document === "undefined" ? null : document.createElement("div")));
+  const cardTimer = useRef(null);
+  const placeMarkersRef = useRef(new Map());
+  useEffect(() => () => clearTimeout(cardTimer.current), []);
+
+  const openCard = useCallback((id, el, delay = CARD_OPEN_MS) => {
+    clearTimeout(cardTimer.current);
+    cardTimer.current = setTimeout(() => {
+      if (!el.isConnected) return;
+      const area = containerRef.current.getBoundingClientRect();
+      const pin = el.getBoundingClientRect();
+      const x = pin.left + pin.width / 2 - area.left;
+      const half = CARD_WIDTH / 2 + 12;
+      const shift = area.width > half * 2 ? Math.min(Math.max(x, half), area.width - half) - x : 0;
+      const docked = Math.min(area.width, area.height) < DOCK_BELOW_PX;
+      // A docked card goes to the end of the map the pin isn't at.
+      const below = docked ? pin.top - area.top < area.height / 2 : pin.top - area.top < CARD_HEIGHT;
+      setCard({ id, below, shift: Math.round(shift), docked });
+    }, delay);
+  }, []);
+  const closeCard = useCallback((delay = CARD_CLOSE_MS) => {
+    clearTimeout(cardTimer.current);
+    cardTimer.current = setTimeout(() => setCard(null), delay);
+  }, []);
+  const holdCard = () => clearTimeout(cardTimer.current);
   useEffect(() => {
-    live.current = { ...live.current, onReady, onStopSelect };
+    if (!card) return;
+    const close = (event) => { if (event.type === "resize" || event.key === "Escape") setCard(null); };
+    document.addEventListener("keydown", close);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("keydown", close);
+      window.removeEventListener("resize", close);
+    };
+  }, [card]);
+
+  const live = useRef({ onReady, onStopSelect, onHoverPlace });
+  useEffect(() => {
+    live.current = { ...live.current, onReady, onStopSelect, onHoverPlace };
   });
+
+  /** Opens a pin's card on hover, and says which place is being looked at. */
+  const watchPin = useCallback((el, id, placeId) => {
+    el.style.pointerEvents = "auto";
+    el.addEventListener("pointerenter", (event) => {
+      if (event.pointerType === "touch") return; // a tap opens it instead
+      openCard(id, el);
+      if (placeId) live.current.onHoverPlace?.(placeId);
+    });
+    el.addEventListener("pointerleave", (event) => {
+      if (event.pointerType === "touch") return;
+      closeCard();
+      if (placeId) live.current.onHoverPlace?.(null);
+    });
+  }, [openCard, closeCard]);
+
+  /** Moves names that would run off the map to the pin's other side, and hides names that would run into another pin or name; the first places on the list keep theirs. */
+  const tidyLabels = useCallback(() => {
+    const boxes = [...markersRef.current.values()].flatMap((marker) => [...marker.content.children].map((el) => el.getBoundingClientRect()));
+    const dots = [...placeMarkersRef.current.values()].map((marker) => marker.content);
+    boxes.push(...dots.map((el) => el.firstChild.getBoundingClientRect()));
+    const free = (box) => boxes.every((other) => box.right < other.left || box.left > other.right || box.bottom < other.top || box.top > other.bottom);
+    const edge = containerRef.current?.getBoundingClientRect().right;
+    for (const el of dots) {
+      const label = el.lastChild;
+      el.classList.remove("is-left");
+      el.classList.toggle("is-left", label.getBoundingClientRect().right > edge);
+      const box = label.getBoundingClientRect();
+      const fits = free(box);
+      el.classList.toggle("is-crowded", !fits);
+      if (fits) boxes.push(box);
+    }
+  }, []);
 
   useEffect(() => {
     if (!API_KEY) {
@@ -209,6 +292,8 @@ export default function TripMap({
           live.current.onReady?.();
         });
         listeners.push(ready);
+        listeners.push(map.addListener("click", () => setCard(null)));
+        listeners.push(map.addListener("idle", () => live.current.tidyLabels?.()));
         setLoadedMap(map);
       })
       .catch((err) => {
@@ -289,7 +374,7 @@ export default function TripMap({
   }, [finalSize]);
 
   useEffect(() => {
-    live.current = { ...live.current, stops, getPadding, animateTo };
+    live.current = { ...live.current, stops, getPadding, animateTo, tidyLabels };
   });
 
   useEffect(() => {
@@ -330,14 +415,95 @@ export default function TripMap({
         title: `Stop ${stop.number}: ${stop.title}`,
         gmpClickable: true,
       });
-      marker.addEventListener("gmp-click", () => live.current.onStopSelect?.(stop.id));
+      watchPin(el, stop.id);
+      marker.addEventListener("gmp-click", () => {
+        openCard(stop.id, el, 0);
+        live.current.onStopSelect?.(stop.id);
+      });
       markers.set(stop.id, marker);
     }
     return () => {
       markers.forEach((marker) => { marker.map = null; });
       markers.clear();
     };
-  }, [loadedMap, stops]);
+  }, [loadedMap, stops, watchPin, openCard]);
+
+  // Recommended places that aren't on the trip yet, as glowing dots like the globe's.
+  // Only what changed is redrawn, so ticking one doesn't make the rest blink.
+  useEffect(() => {
+    const map = loadedMap;
+    const lib = libRef.current;
+    if (!map || !lib) return;
+    const markers = placeMarkersRef.current;
+    const wanted = new Map(places.filter((place) => !place.stopId).map((place) => [place.id, place]));
+    markers.forEach((marker, id) => {
+      if (wanted.has(id) && marker.map === map) return;
+      if (marker.content.classList.contains("is-hovered")) live.current.onHoverPlace?.(null); // it won't get a pointerleave
+      marker.map = null;
+      markers.delete(id);
+    });
+    for (const place of wanted.values()) {
+      if (markers.has(place.id)) continue;
+      const el = document.createElement("div");
+      el.className = "place-dot";
+      const dot = document.createElement("i");
+      const label = document.createElement("span");
+      label.textContent = place.name;
+      el.append(dot, label);
+      const marker = new lib.AdvancedMarkerElement({ map, position: { lat: place.latitude, lng: place.longitude }, content: el, title: place.name, gmpClickable: true, zIndex: 1 });
+      watchPin(el, place.id, place.id);
+      marker.addEventListener("gmp-click", () => openCard(place.id, el, 0));
+      markers.set(place.id, marker);
+    }
+    const frame = requestAnimationFrame(tidyLabels);
+    return () => cancelAnimationFrame(frame);
+  }, [loadedMap, places, stops, watchPin, openCard, tidyLabels]);
+  useEffect(() => {
+    const markers = placeMarkersRef.current;
+    return () => {
+      markers.forEach((marker) => { marker.map = null; });
+      markers.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    placeMarkersRef.current.forEach((marker, id) => {
+      const active = id === hoveredPlaceId || id === card?.id;
+      marker.content.classList.toggle("is-hovered", active);
+      marker.zIndex = active ? 9 : 1;
+    });
+  }, [hoveredPlaceId, card?.id, places, loadedMap]);
+
+  // What the card is about: a recommended place, or a stop that isn't one.
+  const cardPlace = useMemo(() => {
+    if (!card) return null;
+    const place = places.find((entry) => entry.id === card.id || entry.stopId === card.id);
+    if (place) return place;
+    const stop = stops.find((entry) => entry.id === card.id);
+    return stop ? { id: stop.id, name: stop.type === "sightseeing" && stop.location ? stop.location : stop.title, kind: "", area: "", dest: "", type: stop.type, why: stop.description, latitude: stop.lngLat[1], longitude: stop.lngLat[0] } : null;
+  }, [card, places, stops]);
+
+  const cardLat = cardPlace?.latitude;
+  const cardLng = cardPlace?.longitude;
+  const docked = card?.docked;
+  useEffect(() => {
+    const lib = libRef.current;
+    if (!loadedMap || !lib || docked || cardLat == null) return;
+    const marker = new lib.AdvancedMarkerElement({ map: loadedMap, position: { lat: cardLat, lng: cardLng }, content: cardHost, zIndex: 1000 });
+    return () => { marker.map = null; };
+  }, [loadedMap, cardHost, docked, cardLat, cardLng]);
+
+  const cardView = cardPlace && (
+    <div
+      className={`map-card ${card.docked ? "is-docked" : `${card.below ? "is-below" : ""} ${cardPlace.stopId || !places.includes(cardPlace) ? "" : "is-dot"}`}`}
+      style={card.docked ? { right: (insets?.right || 0) + 10, ...(card.below ? { bottom: (insets?.bottom || 0) + 30 } : { top: 10 }) } : { "--shift": `${card.shift}px` }}
+      onPointerEnter={holdCard}
+      onPointerLeave={(event) => { if (event.pointerType !== "touch") closeCard(); }}
+    >
+      <MapPlaceCard key={cardPlace.id} place={cardPlace} picked={Boolean(cardPlace.stopId)} onToggle={onTogglePlace && places.includes(cardPlace) ? () => onTogglePlace(cardPlace) : null} />
+      {card.docked && <button type="button" className="icon-button map-card-close" onClick={() => setCard(null)} aria-label="Close"><CloseIcon /></button>}
+    </div>
+  );
 
   useEffect(() => {
     markersRef.current.forEach((marker, id) => {
@@ -352,7 +518,8 @@ export default function TripMap({
   useEffect(() => {
     if (!loaded || !mapRef.current || !revealed) return;
     const focus = activeDayId ? stops.filter((stop) => stop.dayId === activeDayId) : stops;
-    const points = (focus.length ? focus : stops).map((stop) => stop.lngLat);
+    // While choosing, the places on offer are what to look at; ticking one doesn't move the map.
+    const points = places.length ? places.map((place) => [place.longitude, place.latitude]) : (focus.length ? focus : stops).map((stop) => stop.lngLat);
     const key = `${activeDayId || "all"}|${points.map((p) => p.join(",")).join(";")}|${insets?.right}|${insets?.bottom}`;
     if (key === lastFitKey.current) return;
     lastFitKey.current = key;
@@ -373,7 +540,7 @@ export default function TripMap({
       return;
     }
     animateTo(cameraForPoints(points, { size: finalSize(), padding, maxZoom: FIT_MAX_ZOOM }), duration, easing);
-  }, [loaded, revealed, stops, activeDayId, getPadding, finalSize, animateTo, insets?.right, insets?.bottom, center]);
+  }, [loaded, revealed, stops, places, activeDayId, getPadding, finalSize, animateTo, insets?.right, insets?.bottom, center]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -415,8 +582,9 @@ export default function TripMap({
   };
   const refit = () => {
     lastFitKey.current = "";
-    if (mapRef.current && stops.length > 1) {
-      animateTo(cameraForPoints(stops.map((s) => s.lngLat), { size: finalSize(), padding: getPadding(), maxZoom: FIT_MAX_ZOOM }), REFIT_MS);
+    const points = places.length ? places.map((place) => [place.longitude, place.latitude]) : stops.map((stop) => stop.lngLat);
+    if (mapRef.current && points.length > 1) {
+      animateTo(cameraForPoints(points, { size: finalSize(), padding: getPadding(), maxZoom: FIT_MAX_ZOOM }), REFIT_MS);
     }
   };
 
@@ -433,10 +601,11 @@ export default function TripMap({
         <button type="button" onClick={refit} aria-label="Show the whole trip" title="Show the whole trip">⤢</button>
       </div>
       {failed && <div className="map-notice">The map couldn’t load. Your trip is still here to edit.</div>}
-      {!failed && loaded && !stops.length && (
+      {!failed && loaded && !stops.length && !places.length && (
         <div className="map-notice">Places you pick appear here.</div>
       )}
-      <div ref={legendRef} className={`map-legend${legendOpen ? " is-open" : ""}`}>
+      {cardView && (card.docked ? cardView : createPortal(cardView, cardHost))}
+      <div ref={legendRef} className={`map-legend${legendOpen ? " is-open" : ""}${cardView && !card.docked ? " is-covered" : ""}`}>
         <button
           type="button"
           className="legend-toggle"

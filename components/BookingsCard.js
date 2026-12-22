@@ -4,6 +4,7 @@ import { useState } from "react";
 import { bookingsOf, draftFromFind, KIND_LABELS } from "@/lib/bookings";
 import { BASIS_LABELS, findsOf } from "@/lib/browse/handoff";
 import { KINDS, SITES, siteOf } from "@/lib/browse/sites";
+import { destinationsOf } from "@/lib/places";
 import BookingForm from "./BookingForm";
 import { CloseIcon, PencilIcon, PlusIcon } from "./icons";
 
@@ -25,6 +26,9 @@ export default function BookingsCard({ trip, readOnly, canAttach, onSaveBooking,
   const [form, setForm] = useState(null);
   const [fileError, setFileError] = useState("");
   const finds = findsOf(trip);
+  const towns = destinationsOf(trip).map(({ name }) => name);
+  const [chosen, setTown] = useState(null);
+  const town = towns.includes(chosen) ? chosen : towns[0];
   const bookings = readOnly ? [] : bookingsOf(trip);
   if (readOnly && !finds.length) return null;
   const kind = offer?.request.kinds[0];
@@ -116,8 +120,16 @@ export default function BookingsCard({ trip, readOnly, canAttach, onSaveBooking,
         ) : (
           <div className="finds-search">
             <span>Check live prices</span>
+            {towns.length > 1 && (
+              <label>
+                <span className="sr-only">Which destination</span>
+                <select value={town} onChange={(event) => setTown(event.target.value)}>
+                  {towns.map((name) => <option key={name}>{name}</option>)}
+                </select>
+              </label>
+            )}
             {KINDS.map((item) => (
-              <button key={item} type="button" className="ghost-pill" onClick={() => onSearch([item])}>{NAMES[item]}</button>
+              <button key={item} type="button" className="ghost-pill" onClick={() => onSearch([item], town)}>{NAMES[item]}</button>
             ))}
           </div>
         )

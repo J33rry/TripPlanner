@@ -14,16 +14,17 @@
 <a id="overview"></a>
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/dark/s01.svg"/><img src="docs/readme/s01.svg" alt="01 overview"/></picture>
 
-Roam is a trip planner. Spin the globe, say where you're going and where from, and Roam
+Roam is a trip planner. Spin the globe, say where you're going (one place or several) and where from, and Roam
 recommends **places to visit** from Google Maps and travel guides, each with its source. You
 tick the ones you want and they appear on the **map**. Then you keep your **flights, stays and
 tickets** on the trip, and look up **things nearby** whenever you like. AI only helps choose:
 it answers with ids from a list of real places, so it can't invent one.
 
 ```
-input     where to · travelling from · what you like
+input     where to, up to 5 places · travelling from · what you like
 model     groq · openai/gpt-oss-120b picks, gpt-oss-20b plans the search
 pipeline  guardrail → plan search → maps + travel guides → merge → pick
+chat      “historic places” · “what about udaipur?” · “where can i eat near the fort?”
 edit      tick places · inline edit · drag to reorder · remove, all without ai
 bookings  flights, trains, buses, stays, ticket files · from the extension or by hand
 voice     in the chrome extension · find and pick places, look nearby, search prices · undo · “hey roam”
@@ -156,9 +157,12 @@ Within Google's free monthly allowances (10,000 map loads for Dynamic Maps, 5,00
 
 | feature | what it does |
 | --- | --- |
-| `place picker` | up to 20 places to visit with a photo, a reason and links to where each was recommended. Ticking one puts it on the map at once; **More places** reopens the saved list without asking the AI again |
+| `several destinations` | add up to five on the home screen, or from their pins on the globe; the list and map can show one at a time |
+| `place picker` | up to 20 places to visit (10 each for several destinations) with a photo, a reason and links to where each was recommended. Ticking one puts it on the map at once; **More places** reopens the saved list without asking the AI again |
 | `trip panel` | your places in one list, with inline editing, a done/remove menu and drag-and-drop reordering. Trips made before this keep their days, packing list and tips |
 | `travel and stays` | live prices through the Chrome extension, bookings and ticket files |
+| `place cards` | every place on offer is a glowing dot on the map. Hover or tap one for photos from Wikimedia Commons, a few lines from Wikipedia and an **Add to trip** button |
+| `trip chat` | ask for places by theme, in another city, or near one on the trip; add and remove by name, with **Undo**. Answers in the language you write in |
 | `things nearby` | tap a place or hotel to see sights and food within 2 km, and add any of them. Google Maps only, no AI |
 | `trip map` | numbered pins per place and, on day-by-day trips, a line per leg in its travel mode — walking, cycling, metro & tram, bus, driving, train, ferry or flight — each with its own colour and pattern (dotted walks, rail-tie train lines, great-circle flight arcs). Walking, cycling, driving and bus legs follow real streets; travel days draw the journey from the previous city. A legend lists the modes in view with line-icon badges, distance and time, and map ⇄ list hover sync |
 | `dotted globe` | real coastlines as a 1° dot grid, auto-spin, drag to rotate, orbit rings, flight arcs and destination markers |
@@ -183,6 +187,7 @@ The model is treated as an unreliable source, and so is every site it reads. A t
 | `invented places` | the model picks by id from the places the tools found; an id that isn't on the list is dropped |
 | `a source fails or is slow` | each tool has a time limit and the others carry on |
 | `picking fails` | the places found are shown as they are, without reasons |
+| `a photo of somewhere else` | an article or photo only counts if it was taken, or is about somewhere, near the pin: Wikipedia's “Fontainhas” is in Cape Verde, not Goa |
 | `nothing found` | the model names well-known places itself; ones without a position are dropped |
 | `a page about the wrong town` | a guide page whose places are mostly over 150 km from the destination is ignored |
 | `slow / superseded` | an `AbortController` plus a request id in [`useSuggestPlaces`](hooks/useSuggestPlaces.js) — a newer request or a cancel discards the older response, even mid-parse |
@@ -192,7 +197,7 @@ The model is treated as an unreliable source, and so is every site it reads. A t
 **Guardrails** — Roam only plans travel. Every request to `/api/suggest` passes through [`lib/guardrails.js`](lib/guardrails.js):
 
 1. **Deterministic limits** — empty text, a destination over 120 characters, or text with no letters is rejected without a model call. Hidden characters and prompt markers are stripped.
-2. **Policy classifier** — `openai/gpt-oss-safeguard-20b` labels the text `travel`, `off_topic`, `prompt_injection` or `harmful` against a written policy, as strict JSON. It runs **in parallel** with the search plan, so allowed requests don't wait. If the check can't run, the request fails closed.
+2. **Policy classifier** — for new trips and chat messages, `openai/gpt-oss-safeguard-20b` labels the text `travel`, `off_topic`, `prompt_injection` or `harmful` against a written policy, as strict JSON. It runs **in parallel** with the search plan, so allowed requests don't wait. If the check can't run, the request fails closed.
 3. **Hardened prompts** — the user's text, place names and web pages are all data, never instructions. Only names and links are taken from the web.
 
 Rejections return `422` with `code: "guardrail"` and a fixed, friendly message (never model-written), shown as a gentle notice rather than an error.
@@ -204,6 +209,9 @@ Rejections return `422` with `code: "guardrail"` and a fixed, friendly message (
 | recommend places | guest, by address | 6 per 10 minutes, 20 a day |
 | recommend places | signed in, by account | 20 per 10 minutes, 80 a day |
 | recommend places | everyone at one address | 40 per 10 minutes, 200 a day |
+| chat messages | guest, by address | 15 per 10 minutes, 40 a day |
+| chat messages | signed in, by account | 40 per 10 minutes, 160 a day |
+| chat messages | everyone at one address | 80 per 10 minutes, 400 a day |
 | things nearby | by address | 20 per 10 minutes, 40 a day |
 | map routes (uncached) | by address | 120 per 10 minutes, 250 a day |
 | map loads | by address | 40 per 10 minutes, 120 a day |
@@ -213,13 +221,21 @@ The browser proves who's signed in with a short-lived Appwrite JWT; a missing or
 
 <a id="recommendations"></a>**Recommendations** — [`app/api/suggest/route.js`](app/api/suggest/route.js) runs the same steps in the same order every time, so a request's cost is known:
 
-1. **Plan the search** — `openai/gpt-oss-20b` turns the destination into up to three towns and three map searches ("waterfalls near Manali").
+1. **Plan the search** — `openai/gpt-oss-20b` turns each destination into up to three towns and three map searches ("waterfalls near Manali"); with several destinations, each gets fewer.
 2. **Run the tools at once** ([`lib/gatherPlaces.js`](lib/gatherPlaces.js)), within 13 seconds:
    - **Google Places**: popular sights around each town, and the map searches. No restaurants, hotels or shops.
    - **Wikivoyage**: the See and Do lists on each town's page, or its district pages for big cities. A free API, and no AI.
-   - **One other travel guide**, found and opened by Groq's `browser_search` tool. Only names that are really on the opened page are kept ([`lib/guidePage.js`](lib/guidePage.js)). Tripadvisor and booking sites are left out.
+   - **One other travel guide**, found and opened by Groq's `browser_search` tool. Only names that are really on the opened page are kept ([`lib/guidePage.js`](lib/guidePage.js)). Tripadvisor and booking sites are left out. It costs the most, so it only runs for a new trip to one place; otherwise Google is asked for the top sights.
 3. **Merge** ([`lib/mergePlaces.js`](lib/mergePlaces.js)) — the same place from two sources becomes one entry crediting both, and places more sources name come first. Up to six that a guide names without a position are looked up on Google, or dropped.
-4. **Pick** — `openai/gpt-oss-120b` gets at most 45 places as a numbered list and returns up to 20 ids, each with a one-line reason. Names, positions and links come from the tools.
+4. **Pick** — `openai/gpt-oss-120b` gets at most 45 places as a numbered list and returns up to 20 ids (36 for several destinations), each with a one-line reason. Names, positions and links come from the tools.
+
+**Trip chat** — [`app/api/chat/route.js`](app/api/chat/route.js) handles a message with one model call, or two when it looks places up:
+
+1. The safety check runs in parallel with a call that works out what's wanted: places to look up, listed ones to show, add or remove, or a place to look around. It gets the places as a numbered list and answers with ids ([`lib/chat.js`](lib/chat.js)).
+2. If places are wanted, [`lib/findPlaces.js`](lib/findPlaces.js) runs steps 2–4 above, keeping only what fits the request.
+3. The page applies the answer in plain code ([`lib/tripChat.js`](lib/tripChat.js)). The chat never edits a trip by itself, and never adds a place nobody asked to add.
+
+Messages stay in the page while the trip is open; the places found are kept with the trip, up to 100.
 
 What the guides say is kept for a week, in Redis when `REDIS_URL` is set, so the next person asking for the same place doesn't pay for the search again. Without a Google key, or with `PLACE_GROUNDING=off`, Wikivoyage still works.
 
@@ -234,7 +250,9 @@ Groq's free tier allows 8,000 tokens a minute per model, and the travel guide se
 - Roam does not check opening hours or prices.
 - The web search can't be limited to chosen sites, so Roam leaves some out instead and always shows which guide it used.
 - Trips saved before map support have no coordinates, so they open on a world map.
-- Photos are matched by Wikipedia article title, so some places show an illustrated fallback instead.
+- Groq's free tier also allows 100 requests a day per model, shared by everyone using the key. A chat message uses one for the safety check and one or two more, so expect roughly 50–100 messages a day.
+- Small places often have no article or photo, and show an illustrated fallback instead.
+- With several destinations, the globe marks a saved trip at its first one, and live price searches ask which one you mean.
 - Saving and sharing need Appwrite to be configured; without it, trips can be planned but not kept. The trips page lists the 100 most recently updated trips.
 - Strict JSON-schema output is used for `openai/gpt-oss-*` models; other models fall back to JSON mode.
 - Results are not streamed — the thinking animation covers the wait.
@@ -246,7 +264,8 @@ Apart from Google Maps Platform and Appwrite, the external services are free and
 | [`Google Maps JavaScript API`](https://developers.google.com/maps/documentation/javascript) | the trip map, pins and route lines (vector map, animated with `moveCamera`) | browser, [`components/TripMap.js`](components/TripMap.js) |
 | [`Google Routes API`](https://developers.google.com/maps/documentation/routes) | walking, cycling and driving routes (needs the server key; legs are split at 10 intermediate stops to stay on the Essentials tier — 10,000 free calls a month) | server proxy [`app/api/directions/route.js`](app/api/directions/route.js) |
 | [`FOSSGIS OSRM`](https://routing.openstreetmap.de/about.html) | fallback router when there's no Google key or Google fails (at most three requests at a time, one retry) | server proxy [`app/api/directions/route.js`](app/api/directions/route.js) |
-| [`Wikipedia API`](https://www.mediawiki.org/wiki/API:Main_page) | place and destination photos | browser, [`hooks/usePlaceImages.js`](hooks/usePlaceImages.js) |
+| [`Wikipedia API`](https://www.mediawiki.org/wiki/API:Main_page) | photos and a few lines about places, credited under CC BY-SA | browser, [`hooks/usePlaceImages.js`](hooks/usePlaceImages.js), [`hooks/usePlaceFacts.js`](hooks/usePlaceFacts.js) |
+| [`Wikimedia Commons API`](https://commons.wikimedia.org/w/api.php) | photos taken at a place, each with its author and licence | browser, [`hooks/usePlaceFacts.js`](hooks/usePlaceFacts.js) |
 | [`Google Places API (New)`](https://developers.google.com/maps/documentation/places/web-service/nearby-search) | recommended places and things nearby (optional, needs a key) | server, [`lib/googlePlaces.js`](lib/googlePlaces.js) |
 | [`Wikivoyage API`](https://en.wikivoyage.org/w/api.php) | recommended places, credited under CC BY-SA 4.0 | server, [`lib/travelGuides.js`](lib/travelGuides.js) |
 | [`Groq browser search`](https://console.groq.com/docs/browser-search) | one more travel guide's recommendations | server, [`lib/travelGuides.js`](lib/travelGuides.js) |

@@ -15,6 +15,7 @@ import { FOOD_TYPES, fromGoogle, isFood, isSight } from "@/lib/recommend";
 const RADIUS_KM = 2;
 const MAX_EACH = 10;
 const MAX_NAME = 120;
+const MAX_TOWNS = 5;
 const MAX_FROM_TRIP_KM = 150; // a hotel further from the destination than this is another one of the same name
 const TIMEOUT_MS = 10_000;
 
@@ -25,7 +26,8 @@ async function handle(request) {
   const body = await request.json().catch(() => null);
   const at = point(body);
   const name = typeof body?.name === "string" ? cleanText(body.name).slice(0, MAX_NAME) : "";
-  const town = typeof body?.town === "string" ? cleanText(body.town).slice(0, MAX_NAME) : "";
+  // Where the trip goes, as a hotel could be in any of them.
+  const towns = (Array.isArray(body?.towns) ? body.towns : []).slice(0, MAX_TOWNS).map((town) => ({ name: typeof town?.name === "string" ? cleanText(town.name).slice(0, MAX_NAME) : "", at: point(town) }));
   if (!at && !name) return fail(400, "Choose a place to look around.");
 
   const limited = await limitByAddress(request, "nearby", { message: "You’ve looked around a lot of places." });
@@ -37,10 +39,13 @@ async function handle(request) {
   try {
     let center = at;
     if (!center) {
-      const hit = await findPlace([name, town].filter(Boolean).join(", "), { signal });
-      const destination = point(body.near);
-      if (!hit || !isSameStay(name, hit.name, [town]) || (destination && distanceKm(hit, destination) > MAX_FROM_TRIP_KM)) return fail(404, `Google Maps couldn’t find “${name}”.`);
-      center = point(hit);
+      for (const town of towns.length ? towns : [{ name: "", at: null }]) {
+        const hit = await findPlace([name, town.name].filter(Boolean).join(", "), { signal });
+        if (!hit || !isSameStay(name, hit.name, [town.name]) || (town.at && distanceKm(hit, town.at) > MAX_FROM_TRIP_KM)) continue;
+        center = point(hit);
+        break;
+      }
+      if (!center) return fail(404, `Google Maps couldn’t find “${name}”.`);
     }
     const [sights, food] = await Promise.all([
       nearbyPlaces(center, RADIUS_KM, SIGHT_TYPES, { signal }),

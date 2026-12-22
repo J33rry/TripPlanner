@@ -33,7 +33,7 @@ class NeedsConfirm extends Error {
  */
 export function useRoamBridge(app) {
   const appRef = useRef(app);
-  const nearbyRef = useRef({ tripId: null, places: [], nearId: undefined }); // what trip_nearby found last, to add from
+  const nearbyRef = useRef({ tripId: null, places: [], nearId: undefined }); // what a look around found last, to add from
   const undoStack = useRef([]); // [{ before, after (JSON), note }]
   useEffect(() => {
     appRef.current = app;
@@ -133,14 +133,22 @@ export function useRoamBridge(app) {
         return { ...change(before, after, note), ...(missing.length && { not_found: missing }) };
       }
 
-      case "trip_nearby": {
+      case "trip_find_places": {
         const trip = editableTrip();
-        const anchor = anchorNamed(trip, args.near);
-        const result = await current().lookNearby(anchor, { foodFirst: args.kind === "eat" });
-        if (!result) throw new VoiceError("Another look around replaced this one.");
-        if (result.error) throw new VoiceError(result.error);
-        nearbyRef.current = { tripId: trip.tripId, places: [...result.sights, ...result.food], nearId: anchor.activityId };
-        return { around: anchor.name, ...describeNearby(current().trip ?? trip, result, args.kind) };
+        if (args.near) {
+          const anchor = anchorNamed(trip, args.near);
+          const result = await current().lookNearby(anchor, { foodFirst: args.kind === "eat" });
+          if (!result) throw new VoiceError("Another look around replaced this one.");
+          if (result.error) throw new VoiceError(result.error);
+          nearbyRef.current = { tripId: trip.tripId, places: [...result.sights, ...result.food], nearId: anchor.activityId };
+          return { around: anchor.name, ...describeNearby(current().trip ?? trip, result, args.kind) };
+        }
+        // The same chat the user can type in, so they can read it there too.
+        const answer = await current().askChat(args.request);
+        if (answer.error) throw new VoiceError(answer.error);
+        // The next action can come before the page has redrawn, and has to build on what was found.
+        appRef.current = { ...current(), trip: answer.trip };
+        return { roam_said: answer.reply, places: answer.places.map(({ name, dest, why }) => ({ name, in: dest || undefined, why: why || undefined })) };
       }
 
       case "trip_edit_day": { // only removing gets here; toEdit handles moving

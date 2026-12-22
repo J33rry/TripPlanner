@@ -25,6 +25,7 @@ import { useSuggestPlaces } from "@/hooks/useSuggestPlaces";
 import { sessionJwt } from "@/lib/appwrite";
 import { usePlaceImages } from "@/hooks/usePlaceImages";
 import { useBookings } from "@/hooks/useBookings";
+import { useNearby } from "@/hooks/useNearby";
 import { useTripCollab } from "@/hooks/useTripCollab";
 import { prepareTrip, useTripState } from "@/hooks/useTripState";
 import { useRoamExtension } from "@/hooks/useRoamExtension";
@@ -416,6 +417,7 @@ export default function RoamShell({ children }) {
     if (openSavedId != null) rememberSaved(await unshareTrip(openSavedId));
   };
 
+  const nearby = useNearby(trip);
   const { saveBooking, removeBooking, openFile } = useBookings({ tripRef, setTrip, userId, openSaved });
 
   // Who's on the open trip, what they've spent, and the handlers for both.
@@ -613,7 +615,8 @@ export default function RoamShell({ children }) {
 
   // A trip the assistant asked for from another page is planned once home is showing.
   const queuedPlanRef = useRef(null);
-  const planTrip = (request) => {
+  const planTrip = (wanted) => {
+    const request = { ...wanted, from: wanted.from || readOrigin() };
     if (pathname === "/" && view === "globe") return findPlaces(request);
     queuedPlanRef.current?.resolve({ success: false, error: "It was replaced by a newer request." });
     return new Promise((resolve) => {
@@ -658,7 +661,7 @@ export default function RoamShell({ children }) {
     trip: view === "globe" ? null : trip,
     viewOnly,
     loading,
-    panel: panelTab,
+    panel: picking && panelTab === "itinerary" ? "suggestions" : panelTab,
     hasExpenses: syncing,
     currency: syncing ? collab.currency : undefined,
     spending: syncing && collab.expenses?.length ? spendingSummary(collab.expenses, userId, collab.currency) : null,
@@ -672,8 +675,16 @@ export default function RoamShell({ children }) {
     planTrip,
     goTo,
     showPanel: (tab) => {
-      setPanelTab(tab);
+      setPanelTab(tab === "suggestions" ? "itinerary" : tab);
+      if (tab !== "expenses") setPicking(tab === "suggestions");
       if (tab === "expenses") collab.reloadMembers();
+    },
+    lookNearby: (anchor, options) => {
+      setPanelTab("itinerary");
+      setPicking(false);
+      const looking = nearby.look(anchor, options);
+      requestAnimationFrame(() => document.getElementById("things-nearby")?.scrollIntoView({ block: "start", behavior: "smooth" }));
+      return looking;
     },
     showDay: (dayId) => {
       setPanelTab("itinerary");
@@ -954,7 +965,7 @@ export default function RoamShell({ children }) {
                       trip={trip}
                       onMorePlaces={!viewOnly && suggestionsOf(trip).length ? () => setPicking(true) : null}
                       readOnly={viewOnly}
-                      nearby={!viewOnly && <NearbyCard key={trip.tripId} trip={trip} onAdd={(place, nearId) => setTrip(addPlace(trip, place, { nearId }))} />}
+                      nearby={!viewOnly && <NearbyCard key={trip.tripId} trip={trip} nearby={nearby} onAdd={(place, nearId) => setTrip(addPlace(trip, place, { nearId }))} />}
                       images={images}
                       stopNumbers={stopNumbers}
                       activeDayId={activeDayId}

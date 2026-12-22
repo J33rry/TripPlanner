@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { buildRequest, findsOf, withoutFind } from "@/lib/browse/handoff";
+import { suggestionsOf } from "@/lib/places";
 import { describeApp, describeTrip } from "@/lib/voice/context";
+import { addPlacesByName, anchorNamed, describeNearby } from "@/lib/voice/places";
 import { parseCall, VoiceError } from "@/lib/voice/tools";
 import { findDay, toEdit, TRIP_EDITS } from "@/lib/voice/tripEdits";
 
@@ -31,6 +33,7 @@ class NeedsConfirm extends Error {
  */
 export function useRoamBridge(app) {
   const appRef = useRef(app);
+  const nearbyRef = useRef({ tripId: null, places: [], nearId: undefined }); // what trip_nearby found last, to add from
   const undoStack = useRef([]); // [{ before, after (JSON), note }]
   useEffect(() => {
     appRef.current = app;
@@ -78,14 +81,18 @@ export function useRoamBridge(app) {
       if (current().loading) throw new VoiceError("The planner is still working on this trip. Wait for it to finish.");
       return trip;
     };
-    const edit = (editName, editArgs) => {
-      const before = editableTrip();
-      const { trip: after, note } = TRIP_EDITS[editName](before, editArgs);
+    /** Puts a changed trip on screen, so that it can be undone. */
+    const change = (before, after, note) => {
       // Two actions can arrive together; the second must build on the first.
       appRef.current = { ...current(), trip: after };
       current().replaceTrip(after);
       remember(before, after, note);
       return { done: note };
+    };
+    const edit = (editName, editArgs) => {
+      const before = editableTrip();
+      const { trip: after, note } = TRIP_EDITS[editName](before, editArgs);
+      return change(before, after, note);
     };
     /** Leaving a trip that was never saved loses it, so that takes a tap. */
     const mayLeave = async () => {
@@ -111,17 +118,32 @@ export function useRoamBridge(app) {
         return { title: trip?.tripTitle ?? null, finds: findsOf(trip) };
       }
 
-      // Trips are now built by picking places on screen, which the assistant can't do yet.
-      case "trip_plan":
+      case "trip_plan": {
+        if (current().loading) throw new VoiceError("Roam is already looking up places. Wait for it to finish.");
         await mayLeave();
-        current().goTo("/");
-        throw new VoiceError("New trips start on the Roam home page, which is open now: the user types where they’re going and picks places there. Tell them that.");
+        const result = await current().planTrip(args);
+        if (!result?.success) throw new VoiceError(result?.error || "Couldn’t look up places. Try again in a moment.");
+        return { done: `Opened a new trip: ${result.trip.tripTitle}. Nothing is on it yet`, suggestions: suggestionsOf(result.trip).map(({ name, why }) => ({ name, why: why || undefined })) };
+      }
 
-      case "trip_rework":
-        openTrip();
-        throw new VoiceError("Roam no longer rewrites trips. The user can add places with More places on the trip. You can still move, reword or remove what’s there.");
+      case "trip_add_places": {
+        const before = editableTrip();
+        const nearby = nearbyRef.current.tripId === before.tripId ? nearbyRef.current : undefined;
+        const { trip: after, note, missing } = addPlacesByName(before, args, nearby);
+        return { ...change(before, after, note), ...(missing.length && { not_found: missing }) };
+      }
 
-      case "trip_remove_day": {
+      case "trip_nearby": {
+        const trip = editableTrip();
+        const anchor = anchorNamed(trip, args.near);
+        const result = await current().lookNearby(anchor, { foodFirst: args.kind === "eat" });
+        if (!result) throw new VoiceError("Another look around replaced this one.");
+        if (result.error) throw new VoiceError(result.error);
+        nearbyRef.current = { tripId: trip.tripId, places: [...result.sights, ...result.food], nearId: anchor.activityId };
+        return { around: anchor.name, ...describeNearby(current().trip ?? trip, result, args.kind) };
+      }
+
+      case "trip_edit_day": { // only removing gets here; toEdit handles moving
         const trip = editableTrip();
         const stop = findDay(trip, args.day);
         TRIP_EDITS.remove_day(trip, args); // refuses before asking, if it can't be done
@@ -139,11 +161,7 @@ export function useRoamBridge(app) {
         const find = findsOf(before).find((item) => item.id === args.id);
         if (!find) throw new VoiceError("No saved item has that id. Call panel_open with page saved for the ids.");
         const after = withoutFind(before, find.id);
-        // Two removals can arrive together; the second must build on the first.
-        appRef.current = { ...current(), trip: after };
-        current().replaceTrip(after);
-        remember(before, after, `Removed ${find.title} from saved items`);
-        return { done: `Removed ${find.title} from saved items` };
+        return change(before, after, `Removed ${find.title} from saved items`);
       }
 
       case "trip_undo": {
@@ -169,6 +187,10 @@ export function useRoamBridge(app) {
           }
           current().showDay(args.day === undefined ? null : findDay(trip, args.day).id);
           return { done: args.day === undefined ? "Showing the whole trip" : `Showing day ${args.day}` };
+        }
+        if (place === "suggestions") {
+          editableTrip();
+          if (!suggestionsOf(trip).length) throw new VoiceError("This trip has no suggestions. It was made before Roam recommended places.");
         }
         if (place === "expenses" && !current().hasExpenses) {
           throw new VoiceError(current().viewOnly ? "A view-only trip doesn’t show expenses." : "Save the trip first; expenses come with saved trips.");

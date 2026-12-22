@@ -8,7 +8,7 @@ const ROAM_URL = process.env.ROAM_URL;
 const WAIT_MS = 20 * 1000; // a tab that was just opened has to load, sign in and fetch the saved trips
 const PEEK_MS = 3 * 1000;
 // Actions the user wants to watch happen, so the Roam tab comes to the front.
-const SHOWN = new Set(["app_show", "trip_plan", "trip_rework", "trip_open", "trip_add_expense"]);
+const SHOWN = new Set(["app_show", "trip_plan", "trip_nearby", "trip_open", "trip_add_expense"]);
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

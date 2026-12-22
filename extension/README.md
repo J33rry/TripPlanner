@@ -1,6 +1,6 @@
 # Roam for Chrome
 
-Roam's voice assistant. It changes your trips in the Roam site, and searches ixigo, MakeMyTrip, redBus and Airbnb in tabs you can watch. It can't book, pay, sign in or fill in personal details.
+Roam's voice assistant. It finds places to visit and changes your trips in the Roam site, and searches ixigo, MakeMyTrip, redBus and Airbnb in tabs you can watch. It can't book, pay, sign in or fill in personal details.
 
 ## Install
 
@@ -14,9 +14,10 @@ After changing the code, build again and press the reload arrow on `chrome://ext
 
 ## Your trips
 
-Ask it to edit a trip, open or save one, note an expense, show a day on the map or switch the theme. It works through your Roam tab, and opens one if there isn't any.
+Ask it for places to visit somewhere, pick from them by name, or ask what there is to do or eat near a place on your trip. It can also edit a trip, open or save one, note an expense, show a day on the map or switch the theme. It works through your Roam tab, and opens one if there isn't any.
 
-- New trips start on Roam's home page, where you pick the places yourself. The assistant can't do that yet.
+- It adds only the places you name. If a name fits two, it asks which.
+- It can't add bookings or ticket files; do that under **Travel and stays**. It's told each booking's kind, name and dates, never the reference, notes or files.
 - Deleting a trip or a day, or leaving an unsaved trip, needs a tap on **Confirm** in the panel.
 - **Undo** takes back its last change.
 - Right after reading a web page it won't change a trip until you say so, so a page can't tell it to.
@@ -56,6 +57,7 @@ With a trip open in Roam, press **Flights**, **Trains**, **Buses** or **Hotels**
 | `src/wake.js` | “Hey Roam” |
 | `../hooks/useRoamBridge.js` | runs trip actions in the Roam page |
 | `../lib/voice/tools.js` | trip actions Gemini can ask for |
+| `../lib/voice/places.js` | works out which place or hotel you named |
 | `src/background.js` | takes searches from the Roam site and opens the panel |
 | `src/jobs.js`, `../lib/browse/job.js` | the checklist: order, second site to try, and totals |
 | `src/roam.js` | works the Roam tab and saves results to a trip |

@@ -26,7 +26,7 @@ model     groq · openai/gpt-oss-120b picks, gpt-oss-20b plans the search
 pipeline  guardrail → plan search → maps + travel guides → merge → pick
 edit      tick places · inline edit · drag to reorder · remove, all without ai
 bookings  flights, trains, buses, stays, ticket files · from the extension or by hand
-voice     in the chrome extension · edit trips, search prices · undo · “hey roam”
+voice     in the chrome extension · find and pick places, look nearby, search prices · undo · “hey roam”
 saved     appwrite account · a url per trip · view-only share links
 theme     light · dark · follows the system until you pick one
 ```
@@ -63,7 +63,7 @@ npm run dev                    # http://localhost:3000
 
 For a production build: `npm run build && npm start`.
 
-The voice assistant lives in a Chrome extension, which edits your trips and searches travel sites: see [extension/README.md](extension/README.md).
+The voice assistant lives in a Chrome extension, which finds places, edits your trips and searches travel sites: see [extension/README.md](extension/README.md).
 
 | variable | required | purpose |
 | --- | --- | --- |

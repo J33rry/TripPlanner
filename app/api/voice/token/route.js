@@ -4,6 +4,7 @@
 // talking to Roam.
 import { GoogleGenAI } from "@google/genai";
 import { count, instrument } from "@/lib/metrics";
+import { limitByAddress } from "@/lib/rateLimit";
 import { EXTENSION_ID } from "@/lib/browse/extension";
 import { ASSISTANT_INSTRUCTIONS, VOICE_MODEL } from "@/lib/browse/instructions";
 import { assistantDeclarations } from "@/lib/browse/tools";
@@ -11,27 +12,6 @@ import { assistantDeclarations } from "@/lib/browse/tools";
 const START_WITHIN_MS = 60 * 1000;
 // A little longer than the browser lets a chat run (lib/voice/session.js).
 const TOKEN_MS = 12 * 60 * 1000;
-
-// Chats started per visitor, kept in memory for this server process: the free
-// Gemini allowance is shared by everyone using the site.
-const WINDOW_MS = 10 * 60 * 1000;
-const MAX_STARTS = 10;
-const MAX_VISITORS = 5000;
-const starts = new Map();
-
-function allowStart(visitor) {
-  const now = Date.now();
-  if (starts.size >= MAX_VISITORS) {
-    for (const [key, entry] of starts) if (entry.resetAt < now) starts.delete(key);
-  }
-  const entry = starts.get(visitor);
-  if (!entry || entry.resetAt < now) {
-    starts.set(visitor, { count: 1, resetAt: now + WINDOW_MS });
-    return true;
-  }
-  entry.count += 1;
-  return entry.count <= MAX_STARTS;
-}
 
 const ASSISTANT = {
   systemInstruction: ASSISTANT_INSTRUCTIONS,
@@ -47,9 +27,9 @@ async function handle(request) {
   if (request.headers.get("origin") !== `chrome-extension://${EXTENSION_ID}`) {
     return Response.json({ error: "Voice only works from the Roam extension." }, { status: 403 });
   }
-  if (!allowStart(request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown")) {
-    return Response.json({ error: "That’s a lot of voice chats. Please try again in a few minutes." }, { status: 429 });
-  }
+  // Other programs can fake that header; the free Gemini allowance is shared, so everyone is limited too.
+  const limited = await limitByAddress(request, "voice_token", { message: "That’s a lot of voice chats." });
+  if (limited) return limited;
 
   const model = process.env.GEMINI_LIVE_MODEL || VOICE_MODEL;
   count("upstream.gemini.calls");

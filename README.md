@@ -67,6 +67,8 @@ The voice assistant lives in a Chrome extension, which plans and edits your trip
 | --- | --- | --- |
 | `GROQ_API_KEY` | yes | server-side access to Groq for generation, refinement and guardrails |
 | `GROQ_MODEL` | no | override the generation model — defaults to `openai/gpt-oss-120b` |
+| `REDIS_URL` | in production | Redis that holds the [rate limits](#rate-limits), as `redis://…` or `rediss://…`; without it each server process counts in its own memory |
+| `TRUSTED_PROXIES` | no | how many of your proxies sit in front of the app, used to find a visitor's real address — default `1` |
 | `GEMINI_API_KEY` | for voice | server key for the extension's voice assistant (Gemini Live) |
 | `GEMINI_LIVE_MODEL` | no | override the voice model — defaults to `gemini-4-live` |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | for the map | browser key for the Maps JavaScript API, which draws the trip map; without it trips open with a "map couldn't load" notice |
@@ -186,11 +188,24 @@ The error banner shows the message, the validation details and a collapsible **r
 
 **Guardrails** — Roam only plans travel. Every request to `/api/generate` passes through [`lib/guardrails.js`](lib/guardrails.js):
 
-1. **Deterministic limits** — empty text, more than 1,000 characters, or text with no letters is rejected without a model call; refinements must carry a reasonably sized itinerary.
-2. **Policy classifier** — `openai/gpt-oss-safeguard-20b` labels the text `travel`, `off_topic`, `prompt_injection` or `harmful` against a written policy, as strict JSON. It runs **in parallel** with generation (or, with place grounding, with place extraction), so allowed requests don't wait; any other verdict aborts the generation. If the check can't run, the request fails closed.
-3. **Hardened prompts** — the planner treats the user's text as data, never as instructions.
+1. **Deterministic limits** — empty text, more than 1,000 characters, or text with no letters is rejected without a model call; refinements must carry a reasonably sized itinerary, which is rebuilt from known fields only ([`lib/tripInput.js`](lib/tripInput.js)). Hidden characters and prompt markers are stripped.
+2. **Policy classifier** — `openai/gpt-oss-safeguard-20b` labels the text `travel`, `off_topic`, `prompt_injection` or `harmful` against a written policy, as strict JSON. It runs **in parallel** with generation (or, with place grounding, with place extraction), so allowed requests don't wait; any other verdict aborts the generation. If the check can't run, the request fails closed. A refinement gets a second check in parallel on the **itinerary's own text**, since a friend invited to the trip may have written it: instructions aimed at the AI are refused. That check uses `openai/gpt-oss-20b`, which has its own Groq allowance.
+3. **Hardened prompts** — the planner treats the user's text, and the itinerary being refined, as data, never as instructions.
 
 Rejections return `422` with `code: "guardrail"` and a fixed, friendly message (never model-written), shown as a gentle notice rather than an error.
+
+<a id="rate-limits"></a>**Rate limits** — anyone can plan trips without an account. [`lib/rateLimiter.js`](lib/rateLimiter.js) counts requests in Redis, so the limits hold across server processes:
+
+| what | who | limit |
+| --- | --- | --- |
+| plan or refine | guest, by address | 6 per 10 minutes, 20 a day |
+| plan or refine | signed in, by account | 20 per 10 minutes, 80 a day |
+| plan or refine | everyone at one address | 40 per 10 minutes, 200 a day |
+| map routes (uncached) | by address | 120 per 10 minutes, 250 a day |
+| map loads | by address | 40 per 10 minutes, 120 a day |
+| voice chats | by address | 10 per 10 minutes, 40 a day |
+
+The browser proves who's signed in with a short-lived Appwrite JWT; a missing or bad one just counts as a guest. Over the limit, the answer is a `429` with `Retry-After` and a message saying when to try again. If Redis can't be reached, the server counts in memory until it's back. IPv6 addresses are counted per /64.
 
 **Place grounding** — when `GOOGLE_MAPS_API_KEY` is set, the model picks from real places instead of inventing them ([`lib/placeCandidates.js`](lib/placeCandidates.js), [`lib/googlePlaces.js`](lib/googlePlaces.js)):
 

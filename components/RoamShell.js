@@ -21,6 +21,7 @@ import { BookmarkIcon, CheckIcon, EyeIcon, PlusIcon } from "./icons";
 import { useAuth } from "@/hooks/useAuth";
 import { routesFor, useDayRoutes } from "@/hooks/useDayRoutes";
 import { useGenerateTrip } from "@/hooks/useGenerateTrip";
+import { sessionJwt } from "@/lib/appwrite";
 import { usePlaceImages } from "@/hooks/usePlaceImages";
 import { useTripCollab } from "@/hooks/useTripCollab";
 import { prepareTrip, useTripState } from "@/hooks/useTripState";
@@ -264,6 +265,11 @@ export default function RoamShell({ children }) {
     revealIfReady();
   }, [revealIfReady]);
 
+  // Signed-in people get more room before trip planning asks them to slow down.
+  // Without a token, the server treats the request as a guest's.
+  const signedIn = auth.status === "user";
+  const planningToken = useCallback(() => (signedIn ? sessionJwt().catch(() => null) : null), [signedIn]);
+
   const { loading, error, generate, cancel, clearError } = useGenerateTrip(
     useCallback((data) => {
       if (viewRef.current === "trip" && tripRef.current) {
@@ -276,7 +282,8 @@ export default function RoamShell({ children }) {
       const opened = prepareTrip(data);
       openTrip(opened);
       return opened;
-    }, [setTrip, openTrip])
+    }, [setTrip, openTrip]),
+    planningToken
   );
 
   useEffect(() => {

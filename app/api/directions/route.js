@@ -3,6 +3,7 @@
 // server as a fallback.
 import { claimFreeQuota } from "@/lib/googleQuota";
 import { count, instrument, trackedFetch } from "@/lib/metrics";
+import { limitByAddress } from "@/lib/rateLimit";
 
 const PROFILES = {
   foot: { google: "WALK", osm: "routed-foot" },
@@ -164,6 +165,8 @@ async function handle(request) {
     return Response.json(cache.get(key));
   }
   count("cache.directions.miss");
+  const limited = await limitByAddress(request, "directions", { cost: Math.ceil((coordinates.length - 1) / (GOOGLE_CHUNK_POINTS - 1)) });
+  if (limited) return limited;
 
   let route = null;
   try {

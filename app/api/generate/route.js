@@ -6,7 +6,9 @@ import { DEFAULT_GROQ_MODEL } from "@/lib/constants";
 import { TRIP_JSON_SCHEMA } from "@/lib/tripJsonSchema";
 import { applyCandidates, areasForTrip, extractPlaces, fitCandidates, gatherCandidates, groundingEnabled } from "@/lib/placeCandidates";
 import { reorderTrip } from "@/lib/routeOrder";
-import { classifyRequest, GuardrailError, MAX_EXISTING_TRIP_CHARS, precheck, rejection } from "@/lib/guardrails";
+import { classifyRequest, GuardrailError, MAX_EXISTING_TRIP_CHARS, precheck, rejection, screenTrip, tripRejection } from "@/lib/guardrails";
+import { limitGenerate } from "@/lib/rateLimit";
+import { readExistingTrip, tripText } from "@/lib/tripInput";
 import { hasFreeQuota } from "@/lib/googleQuota";
 import { count, instrument, trackedFetch } from "@/lib/metrics";
 
@@ -47,15 +49,21 @@ async function handle(request) {
       );
     }
 
-    const body = await request.json();
-    const { userInput, existingTrip, refinement } = body;
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") return Response.json({ error: "Invalid JSON body." }, { status: 400 });
+    const { userInput, refinement } = body;
     const mode = refinement != null ? "refine" : "create";
     count(`generate.${mode}`);
 
     const text = precheck(mode === "refine" ? refinement : userInput, mode);
-    if (mode === "refine" && (!existingTrip || JSON.stringify(existingTrip).length > MAX_EXISTING_TRIP_CHARS)) {
+    const fits = mode === "refine" && JSON.stringify(body.existingTrip ?? null).length <= MAX_EXISTING_TRIP_CHARS;
+    const existingTrip = fits ? readExistingTrip(body.existingTrip) : null;
+    if (mode === "refine" && !existingTrip) {
       return Response.json({ error: "That itinerary can’t be refined. Please start a new trip." }, { status: 400 });
     }
+
+    const limited = await limitGenerate(request);
+    if (limited) return limited;
 
     const model = process.env.GROQ_MODEL || DEFAULT_GROQ_MODEL;
     const isGptOss = model.startsWith("openai/gpt-oss");
@@ -112,8 +120,12 @@ async function handle(request) {
     let completionPromise = grounded ? null : generate([]);
 
     let verdict;
+    let tripVerdict;
     try {
-      verdict = await classifyRequest(groq, { text, mode }, { signal: request.signal });
+      [verdict, tripVerdict] = await Promise.all([
+        classifyRequest(groq, { text, mode }, { signal }),
+        existingTrip ? screenTrip(groq, tripText(existingTrip), { signal }) : { allowed: true },
+      ]);
     } catch (err) {
       generation.abort();
       if (err?.status === 429) throw err;
@@ -128,6 +140,12 @@ async function handle(request) {
       console.info(`Guardrail rejected (${mode}, ${verdict.category}): ${verdict.rationale.slice(0, 160)}`);
       count("generate.guardrail_rejected");
       throw rejection(verdict.category, mode);
+    }
+    if (!tripVerdict.allowed) {
+      generation.abort();
+      console.info(`Guardrail rejected the itinerary being refined: ${tripVerdict.rationale.slice(0, 160)}`);
+      count("generate.guardrail_rejected");
+      throw tripRejection();
     }
 
     let candidates = [];

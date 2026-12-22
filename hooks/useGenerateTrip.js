@@ -7,8 +7,10 @@ const CANCELLED = { success: false, error: "It was cancelled." };
 /**
  * `generate()` resolves to `{ success: true, trip }` (what `onSuccess` returned
  * for the new plan) or `{ success: false, error }`, for callers that wait.
+ * `getToken()` resolves to the signed-in account's token, or null for a guest,
+ * who can plan too but with a lower limit.
  */
-export function useGenerateTrip(onSuccess) {
+export function useGenerateTrip(onSuccess, getToken) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const abortControllerRef = useRef(null);
@@ -29,9 +31,10 @@ export function useGenerateTrip(onSuccess) {
       setError(null);
 
       try {
+        const token = await getToken?.();
         const response = await fetch("/api/generate", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
           body: JSON.stringify({ userInput, existingTrip, refinement }),
           signal: controller.signal,
         });
@@ -78,7 +81,7 @@ export function useGenerateTrip(onSuccess) {
         return { success: false, error: message };
       }
     },
-    [onSuccess]
+    [onSuccess, getToken]
   );
 
   const cancel = useCallback(() => {

@@ -3,8 +3,12 @@
 // answer is no and the map stays hidden (lib/googleQuota.js).
 import { claimFreeQuota } from "@/lib/googleQuota";
 import { instrument } from "@/lib/metrics";
+import { limitByAddress } from "@/lib/rateLimit";
 
-async function handle() {
+async function handle(request) {
+  // Refused before the shared allowance is touched, so one visitor can't use it up for everyone.
+  const limited = await limitByAddress(request, "maps_load", { extra: { allowed: false } });
+  if (limited) return limited;
   return Response.json({ allowed: await claimFreeQuota("maps_load") }, { headers: { "Cache-Control": "no-store" } });
 }
 
